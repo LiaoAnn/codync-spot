@@ -67,6 +67,9 @@ Agents that use the `devcontainer-exec` skill: the container has label
 - ROM bugs: **built-in keyboard types numbers wrong** (avoid number entry; offer paste or +/- controls),
   **Bluetooth is unreliable**, **SELinux is permissive**.
 - adb: always on at `100.126.98.121:5555`, tailnet only (setup in `device/rook/`). Key auth never expires.
+- Screen stays on while plugged in (`stay_on_while_plugged_in=1`): with the screen off, Wi-Fi doesn't
+  reconnect after boot. Don't change it. The panel can get burn-in: avoid static bright UI for hours.
+- How the Spot was set up from stock, and how to redo it: `device/rook/RUNBOOK.md`. Only the owner runs it.
 - Network: Tailscale `echo-spot` 100.126.98.121, LAN 192.168.100.9.
 
 ## 5. Code rules

@@ -1,5 +1,7 @@
 # Spot: adb over Tailscale only
 
+**Setting up a new Spot from stock?** Follow [RUNBOOK.md](RUNBOOK.md) (Windows + PowerShell, has 👤 steps for the owner).
+
 Installed on the Spot on 2026-12-09 (files copied back from the device).
 
 - On boot, `adb-tailnet.sh` adds firewall rules: TCP 5555 only from 100.64.0.0/10 and
