@@ -1,5 +1,5 @@
 # Shared helpers for ./dev/* (sourced, not run).
-# Every ./dev/* script works on the WSL host AND inside the dev container:
+# Every ./dev/* script works on the host (WSL or Linux VM) AND inside the dev container:
 # on the host it re-runs itself inside the container with `docker exec`.
 set -euo pipefail
 

@@ -9,24 +9,25 @@ Read this whole file before you start. Skills in `.agents/skills/` have step-by-
 ## 1. Golden rules
 
 1. **Everything runs in the dev container.** Use `./dev/*`. Never install Java, Gradle, adb, the
-   Android SDK, Node, Python packages or anything else on the WSL host. No `sudo`.
+   Android SDK, Node, Python packages or anything else on the host (WSL or Linux VM). No `sudo`.
    Need a new tool? Add it to `.devcontainer/Dockerfile` (pinned version + checksum + source comment).
 2. **Never touch the real Codync hosts** `brain` (100.71.231.94) and `codync` (100.65.234.19):
    no connect, no pair, no SSH. Use the test host: `./dev/testhost`.
 3. **One Spot, one user at a time.** Install / reboot / change settings only through
    `./dev/install-spot` or inside `flock /locks/spot.lock …` (see skill `spot-device`).
 4. **Ask the owner first** before: changing `minSdk`/`targetSdk`, adding big dependencies,
-   changing the device scripts in `device/rook/`, creating repos, editing `.wslconfig`.
+   changing the device scripts in `device/rook/`, creating repos, changing host/VM settings (`.wslconfig`, VM resources).
 5. **`./dev/check` must pass before every commit.** Fix code; don't silence rules without a reason
    written next to the suppression.
 6. **Don't patch upstream Codync.** If upstream behaves oddly, write down what you saw and report it.
 
 ## 2. Commands
 
-All work from the WSL host *or* inside the container (they re-run themselves inside the container).
+All work from the host *or* inside the container (they re-run themselves inside the container).
 
 | What | Command |
 |---|---|
+| Check this host can run everything | `./dev/doctor` |
 | Start this worktree's container | `./dev/up` (T3 runs it on worktree create) |
 | Shell / one command in the container | `./dev/shell` / `./dev/shell '<cmd>'` |
 | Build APK | `./dev/gradle :app:assembleDebug` |
@@ -49,13 +50,26 @@ Agents that use the `devcontainer-exec` skill: the container has label
 - One compose project per worktree (`./dev/up` sets it). Parallel worktrees don't clash.
 - Shared between worktrees (external Docker volumes): Gradle cache `codync-spot-gradle`,
   adb key `codync-spot-adbkeys` (already allowed on the Spot — **never delete**), lock `codync-spot-locks`.
-- `dev` uses host networking (Docker bridge networking drops big downloads on this WSL).
+- `dev` uses host networking (Docker bridge networking drops big downloads on WSL; host networking also
+  means the container uses the host's Tailscale to reach the Spot).
   One adb server on port 5038 is shared by all worktrees.
 - Test host is at `$CODYNC_TESTHOST_URL` inside the dev container (own localhost port per worktree).
 - Versions are pinned: Gradle 9.6.0 (wrapper checksum), AGP 9.4.1 (built-in Kotlin), detekt 1.23.8.
   Same toolchain as upstream Codync v2.58.3 `apps/android`.
 - Debug APKs are signed with `app/debug.keystore` (in git, debug only) so every worktree's build
   can replace the app on the Spot.
+
+## 3b. Hosts: WSL today, maybe a Linux VM later
+
+Nothing in `./dev/*` is WSL-specific. A new host needs only:
+- **x86_64** Linux, Docker Engine + Compose v2, usable without `sudo`; `git`.
+- **Tailscale on the host itself** (on WSL it comes from Windows). Without it the Spot can't be reached;
+  building and tests still work.
+- The repo on the Linux filesystem (not `/mnt/c`).
+
+Run `./dev/doctor` first. On a new host the adb key is new, so the owner taps **Allow** on the Spot
+once. The Gradle cache starts empty (first build is slow). The Spot lock is per host: don't install
+from two hosts at the same time.
 
 ## 4. The device: Echo Spot (`rook`)
 

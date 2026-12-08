@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# ./dev/doctor — check that this host (WSL or a Linux VM) can run the dev environment.
+# Read-only: it changes nothing.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SPOT_IP="${SPOT_IP:-100.126.98.121}"
+fail=0
+ok()   { printf '  ok    %s\n' "$*"; }
+bad()  { printf '  FAIL  %s\n' "$*"; fail=1; }
+warn() { printf '  warn  %s\n' "$*"; }
+
+echo "codync-spot doctor — $(uname -srm)"
+grep -qi microsoft /proc/version 2>/dev/null && ok "host: WSL" || ok "host: Linux"
+
+case "$(uname -m)" in
+  x86_64) ok "arch x86_64" ;;
+  *) bad "arch $(uname -m): needs x86_64 (Android build-tools + codync-host image are x86_64 only)" ;;
+esac
+
+if docker info >/dev/null 2>&1; then ok "docker $(docker version -f '{{.Server.Version}}' 2>/dev/null) (no sudo needed)"
+else bad "docker: not running, or this user can't use it without sudo (add user to group 'docker')"; fi
+
+if docker compose version >/dev/null 2>&1; then ok "$(docker compose version | head -1)"
+else bad "docker compose v2 plugin missing"; fi
+
+for c in git sha256sum; do command -v "$c" >/dev/null && ok "$c" || bad "$c missing"; done
+
+case "$ROOT" in /mnt/[a-z]/*) bad "repo is on a Windows drive ($ROOT): move it to the Linux filesystem" ;;
+  *) ok "repo at $ROOT" ;; esac
+
+if command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then ok "tailscale up on this host"
+elif grep -qi microsoft /proc/version 2>/dev/null; then ok "tailscale: via Windows (WSL)"
+else warn "tailscale not found/up on this host: the Spot is only reachable over the tailnet"; fi
+
+if timeout 4 bash -c "echo > /dev/tcp/$SPOT_IP/5555" 2>/dev/null; then ok "Spot adb reachable at $SPOT_IP:5555"
+else warn "can't reach Spot at $SPOT_IP:5555 (Spot off, or this host not on the tailnet). Building still works."; fi
+
+if timeout 20 curl -fsS -o /dev/null https://dl.google.com/android/repository/repository2-3.xml; then ok "internet (dl.google.com)"
+else bad "can't reach dl.google.com"; fi
+
+for v in codync-spot-gradle codync-spot-adbkeys codync-spot-locks; do
+  docker volume inspect "$v" >/dev/null 2>&1 && ok "volume $v" || warn "volume $v not created yet (./dev/up makes it)"
+done
+docker volume inspect codync-spot-adbkeys >/dev/null 2>&1 || \
+  warn "new adb key on this machine: the owner must tap Allow on the Spot once (first ./dev/install-spot)"
+
+echo
+[ $fail = 0 ] && echo "All required checks passed. Next: ./dev/up" || echo "Fix the FAIL lines first."
+exit $fail

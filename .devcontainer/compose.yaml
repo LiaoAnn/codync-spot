@@ -7,7 +7,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      network: host            # Docker build on this WSL needs host network (MTU)
+      network: host            # bridge network is unreliable on WSL; harmless elsewhere
       args:
         USER_UID: ${CODYNC_SPOT_UID:-1000}
         USER_GID: ${CODYNC_SPOT_GID:-1000}
@@ -16,10 +16,11 @@ services:
     init: true
     command: sleep infinity
     working_dir: /workspace
-    # Host network: Docker's bridge network on this WSL drops big downloads (Gradle/Maven).
+    # Host network: Docker's bridge network on WSL drops big downloads (Gradle/Maven), and it lets
+    # the container use the host's Tailscale to reach the Spot (WSL or Linux VM).
     network_mode: host
     environment:
-      # One adb server for all worktrees, on 5038 (Windows adb may hold 5037 with mirrored networking).
+      # One adb server for all worktrees, on 5038 (a host adb, e.g. Windows' with WSL mirrored networking, may hold 5037).
       ANDROID_ADB_SERVER_PORT: "5038"
       # This worktree's test host (see `testhost` below).
       CODYNC_TESTHOST_URL: http://127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}
@@ -47,7 +48,7 @@ services:
 networks:
   default:
     driver_opts:
-      com.docker.network.driver.mtu: "1400"   # WSL eth0 is 1472
+      com.docker.network.driver.mtu: "1400"   # safe on WSL (eth0 1472) and normal VMs
 
 volumes:
   gradle:   { external: true, name: codync-spot-gradle }
