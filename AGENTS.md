@@ -17,7 +17,10 @@ Custom Kotlin Codync client for one Amazon Echo Spot. Read this before you do an
 
 - Build image tag = hash of `docker/android-build.Dockerfile`. Change the file → new image is built automatically.
 - Gradle cache: shared Docker volume `codync-spot-gradle`. Each worktree builds in its own folder, so parallel builds are fine.
-- adb runs in one shared container `codync-spot-adb-server` (keys in volume `codync-spot-adbkeys`).
+- adb runs in one shared container `codync-spot-adb-server`, server port **5038** (Windows adb may hold 5037).
+  Its key is in volume `codync-spot-adbkeys` and is already allowed on the Spot. Don't delete that volume,
+  or someone has to tap "Allow" on the Spot again.
+- The Spot always has adb on `100.126.98.121:5555`, **tailnet only** (see `device/rook/`). `./dev/install-spot` connects by itself.
 - Versions: Gradle 9.6.0, AGP 9.4.1 (built-in Kotlin), JDK 21, compileSdk 37, build-tools 37.0.0 — same as upstream Codync v2.58.3.
 - `minSdk 29`, `targetSdk 30`. Do not change without asking the owner first.
 
@@ -44,4 +47,5 @@ Custom Kotlin Codync client for one Amazon Echo Spot. Read this before you do an
 - **480×480 round screen**, density 160 (mdpi). Corners are cut off — keep content in the inner circle.
 - No Google Play services. **Camera doesn't work** (no QR scanning; pair by pasting/typing the link).
 - ROM bugs: **built-in keyboard has a bug typing numbers**, **Bluetooth is unreliable**, **SELinux is permissive**.
+- Do not reboot the Spot or change its settings while another thread holds the lock.
 - Network: Tailscale `echo-spot` 100.126.98.121, LAN 192.168.100.9.

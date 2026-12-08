@@ -1,0 +1,10 @@
+# adb-tailnet: adb over TCP 5555, tailnet-only (see /system/bin/adb-tailnet.sh)
+service adb_tailnet /system/bin/sh /system/bin/adb-tailnet.sh
+    class late_start
+    user root
+    group root
+    seclabel u:r:su:s0
+    disabled
+
+on property:sys.boot_completed=1
+    start adb_tailnet

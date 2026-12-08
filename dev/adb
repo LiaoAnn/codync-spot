@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ./dev/adb <args>  — run adb inside the build container (host network).
 # The adb server runs in a long-lived container so device auth survives.
+# Port 5038, not 5037: with WSL mirrored networking, Windows adb may already hold 5037.
 source "$(dirname "$0")/_common.sh"
 ensure_image
 if [ -z "$(docker ps -q -f name='^codync-spot-adb-server$')" ]; then
@@ -8,8 +9,8 @@ if [ -z "$(docker ps -q -f name='^codync-spot-adb-server$')" ]; then
   docker run -d --name codync-spot-adb-server --network host \
     --user "$(id -u):$(id -g)" -e HOME=/home/builder \
     -v codync-spot-adbkeys:/home/builder/.android \
-    "$IMAGE" adb server nodaemon >/dev/null
-  for _ in $(seq 20); do docker exec codync-spot-adb-server adb devices >/dev/null 2>&1 && break; sleep 0.3; done
+    "$IMAGE" adb -P 5038 server nodaemon >/dev/null
+  for _ in $(seq 20); do docker exec codync-spot-adb-server adb -P 5038 devices >/dev/null 2>&1 && break; sleep 0.3; done
 fi
 tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-it)
-exec docker exec "${tty[@]}" -w / codync-spot-adb-server adb "$@"
+exec docker exec "${tty[@]}" -w / codync-spot-adb-server adb -P 5038 "$@"
