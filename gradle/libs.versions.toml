@@ -1,0 +1,10 @@
+# Pinned to the same versions as upstream Codync v2.58.3 apps/android (gradle/libs.versions.toml).
+[versions]
+agp = "9.4.1"      # AGP 9 has built-in Kotlin support (no kotlin-android plugin needed)
+junit = "4.13.2"
+
+[libraries]
+junit = { module = "junit:junit", version.ref = "junit" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
