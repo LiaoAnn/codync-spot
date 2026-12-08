@@ -6,6 +6,7 @@ android {
     namespace = "dev.codyncspot"
     // Compile against the SDK in the build image; behaviour is pinned by targetSdk.
     compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "dev.codyncspot"

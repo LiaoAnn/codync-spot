@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# ./dev/gradle <args>  — run the Gradle wrapper inside the build container.
+source "$(dirname "$0")/_common.sh"
+# Each worktree has its own project dir, so its own build/ and .gradle/.
+# The shared cache volume is safe for concurrent builds (Gradle locks it).
+run_in_build gradle "$ROOT/gradlew" -p "$ROOT" --console=plain "$@"

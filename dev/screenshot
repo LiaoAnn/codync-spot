@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# ./dev/screenshot [out.png] — grab the Spot screen.
+source "$(dirname "$0")/_common.sh"
+out="${1:-$ROOT/screenshots/spot-$(date +%Y%m%d-%H%M%S).png}"
+mkdir -p "$(dirname "$out")"
+"$ROOT/dev/adb" -s "$SPOT_SERIAL" exec-out screencap -p > "$out"
+echo "$out"

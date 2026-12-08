@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Build, install and launch the app on the Spot. Only one worktree at a time.
+source "$(dirname "$0")/_common.sh"
+APK="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
+"$ROOT/dev/gradle" :app:assembleDebug
+exec 9>"$SPOT_LOCK"
+if ! flock -w "${SPOT_LOCK_WAIT:-600}" 9; then
+  echo "[dev] Spot is busy (lock $SPOT_LOCK). Try later." >&2; exit 1
+fi
+echo "[dev] got Spot lock" >&2
+"$ROOT/dev/adb" connect "$SPOT_SERIAL" >/dev/null || true
+# docker exec can't see worktree files; stream the APK in over stdin.
+docker exec -i codync-spot-adb-server sh -c 'cat > /tmp/app.apk' < "$APK"
+"$ROOT/dev/adb" -s "$SPOT_SERIAL" install -r -t /tmp/app.apk
+"$ROOT/dev/adb" -s "$SPOT_SERIAL" shell am start -W -n dev.codyncspot/.MainActivity
