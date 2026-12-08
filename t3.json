@@ -1,0 +1,11 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "defaultThreadEnvMode": "worktree",
+  "scripts": [
+    { "name": "setup", "command": "./dev/setup", "icon": "configure", "runOnWorktreeCreate": true, "async": false },
+    { "name": "build", "command": "./dev/gradle :app:assembleDebug", "icon": "build" },
+    { "name": "test", "command": "./dev/gradle :app:testDebugUnitTest", "icon": "test" },
+    { "name": "lint", "command": "./dev/gradle :app:lintDebug", "icon": "lint" },
+    { "name": "install-spot", "command": "./dev/install-spot", "icon": "play" }
+  ]
+}
