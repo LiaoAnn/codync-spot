@@ -1,24 +1,18 @@
 # codync-spot
 
-自訂的 Codync Android client，給 Amazon Echo Spot（`rook`，LineageOS 18.1，API 30，32 位元）。
+自訂的 Codync Android client，給 Amazon Echo Spot（`rook`，LineageOS 18.1，API 30，32 位元，480×480 圓形螢幕）。
 
-主機上**不用**裝 Java / Gradle / adb。全部在 Docker 裡跑。
+主機（WSL）上**不用**裝 Java / Gradle / adb。全部在 `.devcontainer`（docker compose）裡跑。
 
-## 建置
-
-```sh
-./dev/setup                    # 第一次：建 build 映像檔（之後會自動檢查）
-./dev/gradle :app:assembleDebug
-# APK: app/build/outputs/apk/debug/app-debug.apk
-./dev/gradle :app:testDebugUnitTest
-./dev/gradle :app:lintDebug
-```
-
-## 裝到 Spot
+## 快速開始
 
 ```sh
-./dev/install-spot             # 有鎖，一次只有一個 worktree 能裝
-./dev/adb devices
+./dev/up              # 啟動這個 worktree 的開發容器（第一次會建映像檔，約 5 分鐘）
+./dev/check           # 格式 + detekt + lint + 測試 + 建置
+./dev/install-spot    # 裝到 Spot 並開啟（有鎖，一次一個）
+./dev/screenshot      # Spot 截圖
 ```
 
-細節（連線方式、測試 host）看 `AGENTS.md`。
+也可以用 VS Code「Reopen in Container」。
+
+給 agent 的規則和所有指令：`AGENTS.md`。Spot 的 adb 設定：`device/rook/README.md`。

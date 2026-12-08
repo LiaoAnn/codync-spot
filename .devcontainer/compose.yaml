@@ -1,0 +1,55 @@
+# Dev environment for codync-spot. Start it with ./dev/up (or "Reopen in Container" in VS Code).
+# Each worktree is its own compose project (./dev/up sets -p), so worktrees never clash.
+name: codync-spot
+
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      network: host            # Docker build on this WSL needs host network (MTU)
+      args:
+        USER_UID: ${CODYNC_SPOT_UID:-1000}
+        USER_GID: ${CODYNC_SPOT_GID:-1000}
+    # Tag = hash of the Dockerfile (set by ./dev/up), so worktrees with different Dockerfiles don't fight.
+    image: codync-spot-dev:${CODYNC_SPOT_IMAGE_TAG:-local}
+    init: true
+    command: sleep infinity
+    working_dir: /workspace
+    # Host network: Docker's bridge network on this WSL drops big downloads (Gradle/Maven).
+    network_mode: host
+    environment:
+      # One adb server for all worktrees, on 5038 (Windows adb may hold 5037 with mirrored networking).
+      ANDROID_ADB_SERVER_PORT: "5038"
+      # This worktree's test host (see `testhost` below).
+      CODYNC_TESTHOST_URL: http://127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}
+    labels:
+      # Lets agents find this container (devcontainer-exec skill).
+      devcontainer.local_folder: ${CODYNC_SPOT_ROOT:-}
+    volumes:
+      - ..:/workspace
+      - gradle:/gradle            # shared Gradle cache (all worktrees)
+      - adbkeys:/home/dev/.android # adb key already allowed on the Spot
+      - locks:/locks               # Spot lock shared by all worktrees
+
+  # Throwaway Codync host v2.58.3 with fake_agent.py. Start with ./dev/testhost up.
+  testhost:
+    profiles: [testhost]
+    build:
+      context: .
+      dockerfile: testhost.Dockerfile
+      network: host
+    image: codync-spot-testhost:v2.58.3
+    tmpfs: [/data]
+    # Own port per worktree, only on localhost.
+    ports: ["127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}:19222"]
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1400"   # WSL eth0 is 1472
+
+volumes:
+  gradle:   { external: true, name: codync-spot-gradle }
+  adbkeys:  { external: true, name: codync-spot-adbkeys }
+  locks:    { external: true, name: codync-spot-locks }

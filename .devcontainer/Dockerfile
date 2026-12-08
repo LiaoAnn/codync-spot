@@ -1,4 +1,4 @@
-# Android build image for codync-spot. Everything is pinned.
+# Dev container for codync-spot (service `dev` in compose.yaml). Everything is pinned.
 #
 # Base: Eclipse Temurin JDK 21 on Ubuntu 24.04 (Docker Hub, official image).
 #   tag eclipse-temurin:21.0.9_10-jdk-noble, digest pinned below.
@@ -41,6 +41,17 @@ RUN sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" \
  && test "$(grep Pkg.Revision $ANDROID_HOME/platforms/android-37.0/source.properties)" = "Pkg.Revision=2" \
  && chmod -R a+rX $ANDROID_HOME
 
-# Non-root home for any uid passed with `docker run --user`.
-RUN mkdir -p /home/builder/.android /gradle && chmod 1777 /home/builder /home/builder/.android /gradle
-ENV HOME=/home/builder GRADLE_USER_HOME=/gradle
+# Dev user with the host user's uid/gid, so files in the bind mount stay owned by you.
+# The base image already has `ubuntu` (1000); replace it.
+ARG USER_UID=1000
+ARG USER_GID=1000
+RUN userdel -r ubuntu 2>/dev/null || true; \
+    groupadd -g $USER_GID dev && useradd -m -u $USER_UID -g $USER_GID -s /bin/bash dev; \
+    mkdir -p /gradle /home/dev/.android /locks; \
+    chown dev:dev /gradle /home/dev/.android /locks
+# Tools the dev scripts use inside the container (util-linux gives flock).
+RUN apt-get update && apt-get install -y --no-install-recommends git util-linux \
+ && rm -rf /var/lib/apt/lists/*
+ENV GRADLE_USER_HOME=/gradle IN_DEVCONTAINER=1
+USER dev
+WORKDIR /workspace

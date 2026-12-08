@@ -1,0 +1,13 @@
+{
+  "name": "codync-spot",
+  "dockerComposeFile": "compose.yaml",
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+  "remoteUser": "dev",
+  "initializeCommand": "./dev/volumes",
+  "customizations": {
+    "vscode": {
+      "extensions": ["fwcd.kotlin", "detekt.detekt"]
+    }
+  }
+}

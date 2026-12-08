@@ -6,6 +6,6 @@ import org.junit.Test
 class GreetingTest {
     @Test
     fun greets() {
-        assertEquals("Hello, Spot", Greeting.text())
+        assertEquals("Hello, Spot", Greeting.TEXT)
     }
 }

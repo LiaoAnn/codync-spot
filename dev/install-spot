@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Build, install and launch the app on the Spot. Only one worktree at a time.
+# Build, install and launch the app on the Spot. Holds the Spot lock (one worktree at a time).
 source "$(dirname "$0")/_common.sh"
-APK="$ROOT/app/build/outputs/apk/debug/app-debug.apk"
-"$ROOT/dev/gradle" :app:assembleDebug
+in_container "$@"
+"$ROOT/gradlew" -p "$ROOT" --console=plain :app:assembleDebug
+# Start the adb server BEFORE taking the lock, or the server keeps the lock fd open forever.
+adb start-server >/dev/null 2>&1
 exec 9>"$SPOT_LOCK"
-if ! flock -w "${SPOT_LOCK_WAIT:-600}" 9; then
-  echo "[dev] Spot is busy (lock $SPOT_LOCK). Try later." >&2; exit 1
-fi
-echo "[dev] got Spot lock" >&2
-"$ROOT/dev/adb" connect "$SPOT_SERIAL" >/dev/null || true
-# docker exec can't see worktree files; stream the APK in over stdin.
-docker exec -i codync-spot-adb-server sh -c 'cat > /tmp/app.apk' < "$APK"
-"$ROOT/dev/adb" -s "$SPOT_SERIAL" install -r -t /tmp/app.apk
-"$ROOT/dev/adb" -s "$SPOT_SERIAL" shell am start -W -n dev.codyncspot/.MainActivity
+echo "[dev] waiting for the Spot lock…" >&2
+flock -w "${SPOT_LOCK_WAIT:-600}" 9 || { echo "[dev] Spot is busy. Try later." >&2; exit 1; }
+spot_connect
+adb -s "$SPOT_SERIAL" install -r -t "$ROOT/app/build/outputs/apk/debug/app-debug.apk"
+# Wake the screen and dismiss the (non-secure) lock screen so the app is visible.
+adb -s "$SPOT_SERIAL" shell "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"
+adb -s "$SPOT_SERIAL" shell am start -W -n dev.codyncspot/.MainActivity

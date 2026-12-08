@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Everything that must pass before you commit: format check, detekt, Android lint, unit tests, build.
+source "$(dirname "$0")/_common.sh"
+in_container "$@"
+exec "$ROOT/gradlew" -p "$ROOT" --console=plain detekt :app:lintDebug :app:testDebugUnitTest :app:assembleDebug "$@"

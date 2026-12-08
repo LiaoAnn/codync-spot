@@ -26,6 +26,6 @@ ENV CODYNC_HOME=/data \
     CODYNC_AGENT_CHECKS=off \
     CODYNC_VAULT=folder \
     CODYNC_AGENT_SHIMS=off
-COPY entrypoint.sh /entrypoint.sh
+COPY testhost-entrypoint.sh /entrypoint.sh
 EXPOSE 19222
 ENTRYPOINT ["/entrypoint.sh"]

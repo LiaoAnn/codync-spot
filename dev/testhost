@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
-# ./dev/testhost up|down|pair|fake-bot|approve <code>|logs
-# A throwaway codync-host v2.58.3 in Docker. Not your real brain/codync hosts.
-set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-C=codync-spot-testhost
+# ./dev/testhost up|down|pair|approve <code>|fake-bot|logs
+# This worktree's throwaway codync-host v2.58.3 (NOT the real brain/codync hosts).
+# From the dev container it is reachable at http://testhost:19222 .
+source "$(dirname "$0")/_common.sh"
+[ -n "${IN_DEVCONTAINER:-}" ] && { echo "run ./dev/testhost on the host" >&2; exit 1; }
+T=("${COMPOSE[@]}" --profile testhost)
+x() { "${T[@]}" exec -T testhost "$@"; }
 case "${1:-}" in
-  up)       docker compose -f "$ROOT/testhost/compose.yaml" up -d --build ;;
-  down)     docker compose -f "$ROOT/testhost/compose.yaml" down ;;
-  pair)     docker exec "$C" codync-host pair --json ;;
-  approve)  docker exec "$C" codync-host access approve "$2" ;;
-  fake-bot) docker exec "$C" sh -c 'curl -fsS -X POST -H "Authorization: Bearer $(cat /data/token)" \
+  up)       ensure_volumes; "${T[@]}" up -d --build testhost ;;
+  down)     "${T[@]}" rm -sf testhost ;;
+  pair)     x codync-host pair --json ;;
+  approve)  x codync-host access approve "$2" ;;
+  fake-bot) x sh -c 'curl -fsS -X POST -H "Authorization: Bearer $(cat /data/token)" \
               -H "Content-Type: application/json" http://127.0.0.1:19222/api/createBot \
               -d "{\"name\":\"Fake\",\"backend\":\"custom\",\"command\":\"python3 -X utf8 -u /opt/fake_agent.py\",\"cwd\":\"/data\"}"'; echo ;;
-  logs)     docker logs --tail 50 "$C" 2>&1 | grep -v "keep the machine awake" ;;
-  *) echo "usage: $0 up|down|pair|approve <code>|fake-bot|logs" >&2; exit 2 ;;
+  token)    x cat /data/token ;;
+  logs)     "${T[@]}" logs --tail 50 testhost 2>&1 | grep -v "keep the machine awake" ;;
+  *) echo "usage: $0 up|down|pair|approve <code>|fake-bot|token|logs" >&2; exit 2 ;;
 esac

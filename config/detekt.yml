@@ -1,0 +1,24 @@
+# Only differences from detekt's defaults (buildUponDefaultConfig = true).
+build:
+  maxIssues: 0
+
+formatting:
+  active: true
+  autoCorrect: true
+  MaximumLineLength:
+    maxLineLength: 120
+  TrailingCommaOnCallSite:
+    active: true
+    useTrailingCommaOnCallSite: true
+  TrailingCommaOnDeclarationSite:
+    active: true
+    useTrailingCommaOnDeclarationSite: true
+
+style:
+  MaxLineLength:
+    maxLineLength: 120
+  MagicNumber:
+    # UI sizes for the 480x480 screen are fine inline in views.
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+    excludes: ['**/test/**', '**/*.gradle.kts']

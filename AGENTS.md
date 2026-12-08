@@ -1,51 +1,87 @@
 # AGENTS.md — codync-spot
 
-Custom Kotlin Codync client for one Amazon Echo Spot. Read this before you do anything.
+A custom Kotlin Android client for [Codync](https://github.com/leepokai/Codync), made for **one
+Amazon Echo Spot** (round 480×480 screen). It connects straight to the owner's codync-hosts. The UI is
+our own (bot list, one bot full screen, settings). The official Codync app is reference only.
 
-## Build / test / install (all in Docker)
+Read this whole file before you start. Skills in `.agents/skills/` have step-by-step guides.
+
+## 1. Golden rules
+
+1. **Everything runs in the dev container.** Use `./dev/*`. Never install Java, Gradle, adb, the
+   Android SDK, Node, Python packages or anything else on the WSL host. No `sudo`.
+   Need a new tool? Add it to `.devcontainer/Dockerfile` (pinned version + checksum + source comment).
+2. **Never touch the real Codync hosts** `brain` (100.71.231.94) and `codync` (100.65.234.19):
+   no connect, no pair, no SSH. Use the test host: `./dev/testhost`.
+3. **One Spot, one user at a time.** Install / reboot / change settings only through
+   `./dev/install-spot` or inside `flock /locks/spot.lock …` (see skill `spot-device`).
+4. **Ask the owner first** before: changing `minSdk`/`targetSdk`, adding big dependencies,
+   changing the device scripts in `device/rook/`, creating repos, editing `.wslconfig`.
+5. **`./dev/check` must pass before every commit.** Fix code; don't silence rules without a reason
+   written next to the suppression.
+6. **Don't patch upstream Codync.** If upstream behaves oddly, write down what you saw and report it.
+
+## 2. Commands
+
+All work from the WSL host *or* inside the container (they re-run themselves inside the container).
 
 | What | Command |
 |---|---|
-| First time in a worktree | `./dev/setup` |
+| Start this worktree's container | `./dev/up` (T3 runs it on worktree create) |
+| Shell / one command in the container | `./dev/shell` / `./dev/shell '<cmd>'` |
 | Build APK | `./dev/gradle :app:assembleDebug` |
 | Unit tests | `./dev/gradle :app:testDebugUnitTest` |
-| Lint | `./dev/gradle :app:lintDebug` |
-| Install + launch on Spot | `./dev/install-spot` (takes the Spot lock) |
-| adb | `./dev/adb <args>` |
-| Screenshot | `./dev/screenshot [out.png]` |
-| Test Codync host | `./dev/testhost up / pair / fake-bot / approve <code> / logs / down` |
+| **Everything before commit** | `./dev/check` (detekt+ktlint, Android lint, tests, build) |
+| Auto-fix formatting | `./dev/format` |
+| Install + launch on Spot | `./dev/install-spot` |
+| Screenshot of Spot | `./dev/screenshot [path.png]` — then look at the PNG |
+| adb (read-only things) | `./dev/adb <args>` |
+| Test Codync host | `./dev/testhost up / pair / approve <code> / fake-bot / token / logs / down` |
+| Stop this worktree's containers | `./dev/down` |
 
-- Build image tag = hash of `docker/android-build.Dockerfile`. Change the file → new image is built automatically.
-- Gradle cache: shared Docker volume `codync-spot-gradle`. Each worktree builds in its own folder, so parallel builds are fine.
-- adb runs in one shared container `codync-spot-adb-server`, server port **5038** (Windows adb may hold 5037).
-  Its key is in volume `codync-spot-adbkeys` and is already allowed on the Spot. Don't delete that volume,
-  or someone has to tap "Allow" on the Spot again. (Auth timeout is off: `adb_allowed_connection_time=0`.)
-- The Spot always has adb on `100.126.98.121:5555`, **tailnet only** (see `device/rook/`). `./dev/install-spot` connects by itself.
-- Versions: Gradle 9.6.0, AGP 9.4.1 (built-in Kotlin), JDK 21, compileSdk 37, build-tools 37.0.0 — same as upstream Codync v2.58.3.
-- `minSdk 29`, `targetSdk 30`. Do not change without asking the owner first.
+Agents that use the `devcontainer-exec` skill: the container has label
+`devcontainer.local_folder=<worktree path>`, user `dev`, workdir `/workspace`.
 
-## Never do this
+## 3. Environment facts
 
-- Do **not** install Java, Gradle, adb, Android SDK or other toolchains on the WSL host. Use the containers. No `sudo apt install`.
-- Do **not** connect to, pair with, or SSH into the real Codync hosts `brain` (100.71.231.94) or `codync` (100.65.234.19). Use `./dev/testhost` only.
-- Do **not** install to the Spot at the same time as another thread. Always go through `./dev/install-spot` (it uses `flock`). If you use `./dev/adb install` by hand, wrap it: `flock "${XDG_RUNTIME_DIR:-/tmp}/codync-spot-device.lock" ./dev/adb ...`.
-- Do **not** create or push a GitHub repo, or edit `.wslconfig`, without asking.
-- Do **not** patch upstream Codync code; report problems instead.
+- `.devcontainer/compose.yaml`: service `dev` (JDK 21, Android SDK 37, build-tools 37.0.0, adb) and
+  service `testhost` (codync-host v2.58.3 + upstream `fake_agent.py`, profile `testhost`).
+- One compose project per worktree (`./dev/up` sets it). Parallel worktrees don't clash.
+- Shared between worktrees (external Docker volumes): Gradle cache `codync-spot-gradle`,
+  adb key `codync-spot-adbkeys` (already allowed on the Spot — **never delete**), lock `codync-spot-locks`.
+- `dev` uses host networking (Docker bridge networking drops big downloads on this WSL).
+  One adb server on port 5038 is shared by all worktrees.
+- Test host is at `$CODYNC_TESTHOST_URL` inside the dev container (own localhost port per worktree).
+- Versions are pinned: Gradle 9.6.0 (wrapper checksum), AGP 9.4.1 (built-in Kotlin), detekt 1.23.8.
+  Same toolchain as upstream Codync v2.58.3 `apps/android`.
+- Debug APKs are signed with `app/debug.keystore` (in git, debug only) so every worktree's build
+  can replace the app on the Spot.
 
-## Protocol references (upstream, tag v2.58.3)
+## 4. The device: Echo Spot (`rook`)
 
-- https://github.com/leepokai/Codync — `docs/reference/remote-relay.md`, vectors `docs/reference/fixtures/remote-relay-vectors.json`
-- Official Android app `apps/android/core` (crypto, pairing, RPC, transport) — reference only.
-- Test host: not in an account, so a new phone must be approved: `./dev/testhost approve <6 digits>` within 90 s.
-  It registers with Codync's public relay (`api.codync.dev`) like any host. Its data is in tmpfs; `down` wipes it.
-
-## The device: Echo Spot (`rook`)
-
-- LineageOS 18.1 = Android 11 = **API 30**.
-- **32-bit only** (`armeabi-v7a`). Any native lib must ship armeabi-v7a.
-- **~2 GB RAM**. Keep memory use small.
-- **480×480 round screen**, density 160 (mdpi). Corners are cut off — keep content in the inner circle.
-- No Google Play services. **Camera doesn't work** (no QR scanning; pair by pasting/typing the link).
-- ROM bugs: **built-in keyboard has a bug typing numbers**, **Bluetooth is unreliable**, **SELinux is permissive**.
-- Do not reboot the Spot or change its settings while another thread holds the lock.
+- LineageOS 18.1 = Android 11 = **API 30**. `minSdk 29`, `targetSdk 30`.
+- **32-bit only** (`armeabi-v7a`). Any native library must ship armeabi-v7a; we only package that ABI.
+- **~2 GB RAM**, slow CPU. Keep memory and work on the main thread small.
+- **480×480 round screen**, density 160 (mdpi, 1dp = 1px). Corners are not visible. See skill `round-screen-ui`.
+- No Google Play services (no Firebase/FCM, no Play Integrity). **Camera does not work** (no QR scan).
+- ROM bugs: **built-in keyboard types numbers wrong** (avoid number entry; offer paste or +/- controls),
+  **Bluetooth is unreliable**, **SELinux is permissive**.
+- adb: always on at `100.126.98.121:5555`, tailnet only (setup in `device/rook/`). Key auth never expires.
 - Network: Tailscale `echo-spot` 100.126.98.121, LAN 192.168.100.9.
+
+## 5. Code rules
+
+- Kotlin only. Package `dev.codyncspot`. No Compose for now unless the owner agrees (APK size, RAM).
+- Format: ktlint official style via detekt-formatting, 120 columns, trailing commas. `.editorconfig` holds it.
+- Keep protocol/crypto/network code free of Android UI types so it can be unit tested on the JVM.
+- Test protocol code against upstream vectors (`docs/reference/fixtures/remote-relay-vectors.json`)
+  and end to end against `./dev/testhost`. See skill `codync-protocol`.
+- No secrets in git. Pairing links, host tokens and keys stay out of commits, logs and screenshots.
+- Small commits. Message: what changed and why. Run `./dev/check` first.
+
+## 6. Done means
+
+1. `./dev/check` passes.
+2. If the UI changed: `./dev/install-spot`, `./dev/screenshot`, and you looked at the image.
+3. If protocol code changed: unit tests with vectors + an end-to-end run against `./dev/testhost`.
+4. Report what you did, how you checked it, and what is not done.

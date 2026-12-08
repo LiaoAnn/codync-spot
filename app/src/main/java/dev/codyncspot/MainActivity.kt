@@ -11,12 +11,16 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         setContentView(
             TextView(this).apply {
-                text = Greeting.text()
-                textSize = 32f
+                text = Greeting.TEXT
+                textSize = TEXT_SIZE_SP
                 gravity = Gravity.CENTER
                 setTextColor(Color.WHITE)
                 setBackgroundColor(Color.BLACK)
             },
         )
+    }
+
+    private companion object {
+        const val TEXT_SIZE_SP = 32f
     }
 }

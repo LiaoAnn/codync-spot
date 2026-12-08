@@ -19,6 +19,17 @@ android {
         ndk { abiFilters += "armeabi-v7a" }
     }
 
+    // Shared debug key in the repo: every worktree/container signs the same way,
+    // so installs on the Spot never hit INSTALL_FAILED_UPDATE_INCOMPATIBLE. Debug only, not secret.
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21

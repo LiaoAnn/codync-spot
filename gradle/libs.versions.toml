@@ -2,9 +2,13 @@
 [versions]
 agp = "9.4.1"      # AGP 9 has built-in Kotlin support (no kotlin-android plugin needed)
 junit = "4.13.2"
+detekt = "1.23.8"   # same as upstream Codync
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
 
+detekt-formatting = { module = "io.gitlab.arturbosch.detekt:detekt-formatting", version.ref = "detekt" }
+
 [plugins]
+detekt = { id = "io.gitlab.arturbosch.detekt", version.ref = "detekt" }
 android-application = { id = "com.android.application", version.ref = "agp" }

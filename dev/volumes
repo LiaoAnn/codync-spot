@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Create the shared Docker volumes (host only). Used by ./dev/up and VS Code's initializeCommand.
+source "$(dirname "$0")/_common.sh"
+ensure_volumes
