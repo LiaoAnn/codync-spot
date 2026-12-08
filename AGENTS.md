@@ -19,7 +19,7 @@ Custom Kotlin Codync client for one Amazon Echo Spot. Read this before you do an
 - Gradle cache: shared Docker volume `codync-spot-gradle`. Each worktree builds in its own folder, so parallel builds are fine.
 - adb runs in one shared container `codync-spot-adb-server`, server port **5038** (Windows adb may hold 5037).
   Its key is in volume `codync-spot-adbkeys` and is already allowed on the Spot. Don't delete that volume,
-  or someone has to tap "Allow" on the Spot again.
+  or someone has to tap "Allow" on the Spot again. (Auth timeout is off: `adb_allowed_connection_time=0`.)
 - The Spot always has adb on `100.126.98.121:5555`, **tailnet only** (see `device/rook/`). `./dev/install-spot` connects by itself.
 - Versions: Gradle 9.6.0, AGP 9.4.1 (built-in Kotlin), JDK 21, compileSdk 37, build-tools 37.0.0 — same as upstream Codync v2.58.3.
 - `minSdk 29`, `targetSdk 30`. Do not change without asking the owner first.
