@@ -504,6 +504,13 @@ class OverviewPageViewTest {
         view.layoutRound()
         view.cells.forEach { cell ->
             assertTrue(tag, cell.avatar().size >= 100)
+            val contents = listOf(cell.avatarView, cell.name) +
+                if (cell.dotView.visibility == View.VISIBLE) listOf(cell.dotView) else emptyList()
+            contents.forEach { child ->
+                val screen = child.rectIn(view).apply { offset(dx.toFloat(), dy.toFloat()) }
+                assertFalse("$tag arrow left $screen", RectF.intersects(screen, RectF(0f, 220f, 30f, 260f)))
+                assertFalse("$tag arrow right $screen", RectF.intersects(screen, RectF(450f, 220f, 480f, 260f)))
+            }
             assertTrue(tag, cell.avatar().rectIn(view).inCircle(cx, cy))
             assertTrue("$tag name ${cell.name.text}", cell.name.rectIn(view).inCircle(cx, cy))
             assertTrue("$tag ${cell.rectIn(view)}", cell.rectIn(view).bottom <= bottom)

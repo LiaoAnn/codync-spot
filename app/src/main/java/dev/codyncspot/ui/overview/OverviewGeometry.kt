@@ -90,6 +90,11 @@ internal object OverviewGeometry {
     private const val SINGLE_HALF = 170f
     private const val STEP = 2
 
+    // #40 arrows occupy screen x8..28 / 452..472, y222..258 including their burn-in envelope.
+    // Page content may also shift ±4px: nominal x34..446 leaves another 2px, only in y216..264.
+    private const val ARROW_BAND_HALF = 24f
+    private const val ARROW_CONTENT_HALF = 206f
+
     /** How many cells each row holds, top to bottom, for 1 to 4 bots. */
     private val ROWS = listOf(listOf(1), listOf(2), listOf(2, 1), listOf(2, 2))
 
@@ -140,12 +145,23 @@ internal object OverviewGeometry {
                     val half = size / 2f
                     fits = fits &&
                         v.holds(x - half, rowTop, x + half, rowTop + size, EDGE) &&
-                        slot.labelHi - slot.labelLo >= MIN_LABEL
+                        slot.labelHi - slot.labelLo >= MIN_LABEL &&
+                        clearsArrows(x - half, rowTop, x + half, rowTop + size) &&
+                        clearsArrows(slot.labelLo, rowTop + size + LABEL_GAP, slot.labelHi, rowTop + cellHeight)
                     slots += slot
                 }
             }
             return if (fits || !strict) GridPlan(size, cellHeight, slots) else null
         }
+
+        private fun clearsArrows(
+            left: Float,
+            top: Float,
+            right: Float,
+            bottom: Float,
+        ): Boolean =
+            bottom <= anchorY - ARROW_BAND_HALF || top >= anchorY + ARROW_BAND_HALF ||
+                (left >= anchorX - ARROW_CONTENT_HALF && right <= anchorX + ARROW_CONTENT_HALF)
 
         private fun slot(
             x: Float,
