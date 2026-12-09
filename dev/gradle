@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./dev/gradle <args> — run the Gradle wrapper in the dev container.
+# ./dev/gradle <args> — any Gradle task in the dev container, e.g. ./dev/gradle tasks.
 source "$(dirname "$0")/_common.sh"
 in_container "$@"
 exec "$ROOT/gradlew" -p "$ROOT" --console=plain "$@"

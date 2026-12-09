@@ -2,6 +2,7 @@
 # ./dev/doctor — check that this host (WSL or a Linux VM) can run the dev environment.
 # Read-only: it changes nothing.
 set -uo pipefail
+case "${1:-}" in -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;; esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SPOT_IP="${SPOT_IP:-100.126.98.121}"
 fail=0

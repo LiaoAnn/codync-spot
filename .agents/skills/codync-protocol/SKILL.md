@@ -28,13 +28,14 @@ no permission answers, no terminal or screen, no bot, thread or settings changes
    ./dev/testhost fake-bot      # a bot running upstream fake_agent.py
    ./dev/testhost approve 123456   # the 6 digits the client shows, within 90 s
    ./dev/testhost logs
+   ./dev/testhost restart       # a new, empty host (stop / start also work)
    ```
    Inside the dev container the test host is `$CODYNC_TESTHOST_URL` (Bearer token for its local
    API: `./dev/testhost token`). It is NOT in an account, and its Codync cloud relay is off, so the
-   pairing link's `urls` point straight at it inside this sandbox. Recreating its container wipes it
-   (tmpfs). The fake bot is used only to have a bot whose status changes; don't drive it from the app.
-3. Only then try on the Spot (`./dev/install-spot`, from a machine on the tailnet). The Spot can't
-   reach a pool sandbox's test host; on the pool, stop at step 2 and leave the device check to the owner.
+   pairing link's `urls` point straight at it inside this sandbox. `./dev/testhost restart` (or a new
+   container) gives a new, empty host. The fake bot is used only to have a bot whose status changes; don't drive it from the app.
+3. The real Spot is the owner's (`./dev/install-spot`, from a machine on the tailnet); agents stop at
+   step 2 and say what the owner should check.
 
 The fake agent: one text chunk, one tool call needing permission (Allow/Always/Reject), then a final reply.
 

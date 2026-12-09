@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Stop this worktree's containers but keep them (T3 runs it when a thread settles; ./dev/up resumes).
-# Shared dev pool: runs `wt-settle`.
+# ./dev/settle — stop this worktree's containers but keep them (t3 runs it when a thread settles;
+# shared dev pool: wt-settle). ./dev/up resumes.
 source "$(dirname "$0")/_common.sh"
 case "$MODE" in
   container) echo "run this outside the dev container" >&2; exit 1 ;;
