@@ -1,0 +1,414 @@
+package dev.codyncspot.ui.shell
+
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
+import android.content.Context
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.DecelerateInterpolator
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+/**
+ * A horizontal pager made of plain Views (no androidx): the page follows the finger, and on release it moves on when
+ * dragged past a third of the width or flung fast enough, else springs back, in at most 250 ms. The ends resist and
+ * never wrap. Only the current page and one on each side exist as views; only the current page is active.
+ *
+ * Touches: below the touch slop everything goes to the page (taps, its own 3 s long press). Past the slop in any
+ * direction the pager takes the gesture, so the page gets one ACTION_CANCEL and never a click or long press: sideways
+ * drags pages, a downward swipe calls [onSwipeDown] (when set), anything else is dropped. A second finger ends the
+ * gesture the same way. It knows nothing about bots: an [Adapter] makes and binds pages.
+ */
+@Suppress("TooManyFunctions") // View overrides for touch, layout and accessibility plus the small paging API.
+class SwipePager(
+    context: Context,
+) : ViewGroup(context) {
+    interface Adapter {
+        val count: Int
+
+        fun create(context: Context): ShellPage
+
+        fun bind(
+            page: ShellPage,
+            index: Int,
+        )
+    }
+
+    var adapter: Adapter? = null
+    var currentIndex: Int = 0
+        private set
+
+    /** The user moved to another page (gesture or accessibility), not called for [setCurrentIndex] or [refresh]. */
+    var onPageSelected: (Int) -> Unit = {}
+
+    /** A downward swipe; null leaves vertical gestures alone (the page still loses the touch past the slop). */
+    var onSwipeDown: (() -> Unit)? = null
+
+    /** No finger down and no settle animation any more. */
+    var onSettled: () -> Unit = {}
+    val isIdle: Boolean get() = mode == Mode.NONE && settle == null
+
+    private val pages = LinkedHashMap<Int, ShellPage>()
+    private var viewport = RoundViewport.DEFAULT
+    private var shown = false
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private val minFling = maxOf(ViewConfiguration.get(context).scaledMinimumFlingVelocity, MIN_FLING_PX_PER_S)
+    private var velocity: VelocityTracker? = null
+    private var mode = Mode.NONE
+    private var downX = 0f
+    private var downY = 0f
+    private var dragStartScroll = 0
+    private var settle: ValueAnimator? = null
+
+    private enum class Mode { NONE, HORIZONTAL, VERTICAL, DROPPED }
+
+    private val count: Int get() = adapter?.count ?: 0
+    private val pageWidth: Int get() = if (width > 0) width else SIZE_FALLBACK
+
+    internal val livePages: List<ShellPage> get() = pages.values.toList()
+
+    internal fun pageAt(index: Int): ShellPage? = pages[index]
+
+    /** Jumps to [index] (clamped) without animation. */
+    fun setCurrentIndex(index: Int) {
+        finishSettle()
+        currentIndex = index.coerceIn(0, maxOf(count - 1, 0))
+        populate()
+        scrollTo(currentIndex * pageWidth, 0)
+        updateActive()
+    }
+
+    /** Rebinds the live pages after the adapter's data changed and shows [index] (clamped). */
+    fun refresh(index: Int = currentIndex) {
+        finishSettle()
+        currentIndex = index.coerceIn(0, maxOf(count - 1, 0))
+        populate(rebind = true)
+        scrollTo(currentIndex * pageWidth, 0)
+        updateActive()
+    }
+
+    /** Whether the pages are on screen for the user; false makes every page inactive. */
+    fun setPagesShown(shown: Boolean) {
+        if (this.shown == shown) return
+        this.shown = shown
+        if (!shown) {
+            finishSettle()
+            abortGesture()
+        }
+        updateActive()
+    }
+
+    /** Drops every page view (when the pager is out of use). */
+    fun clear() {
+        finishSettle()
+        abortGesture()
+        pages.values.forEach {
+            it.setActive(false)
+            removeView(it.view)
+        }
+        pages.clear()
+    }
+
+    internal fun setViewport(viewport: RoundViewport) {
+        this.viewport = viewport
+        pages.values.forEach { viewport.applyTo(it) }
+    }
+
+    private fun populate(rebind: Boolean = false) {
+        val adapter = adapter
+        val wanted = if (count == 0 || adapter == null) {
+            emptySet()
+        } else {
+            (currentIndex - 1..currentIndex + 1).filter {
+                it in 0 until count
+            }.toSet()
+        }
+        val spare = ArrayDeque<ShellPage>()
+        pages.keys.filter { it !in wanted }.forEach { index ->
+            val page = pages.remove(index)!!
+            page.setActive(false)
+            removeView(page.view)
+            spare += page
+        }
+        for (index in wanted) {
+            val existing = pages[index]
+            if (existing != null) {
+                if (rebind) adapter!!.bind(existing, index)
+                continue
+            }
+            val page = spare.removeFirstOrNull() ?: adapter!!.create(context)
+            viewport.applyTo(page)
+            adapter!!.bind(page, index)
+            pages[index] = page
+            addView(page.view)
+        }
+    }
+
+    private fun updateActive() {
+        pages.forEach { (index, page) -> if (!(shown && index == currentIndex)) page.setActive(false) }
+        if (shown) pages[currentIndex]?.setActive(true)
+    }
+
+    override fun onMeasure(
+        widthMeasureSpec: Int,
+        heightMeasureSpec: Int,
+    ) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(w, h)
+        val childW = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY)
+        val childH = MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY)
+        pages.values.forEach { it.view.measure(childW, childH) }
+    }
+
+    override fun onLayout(
+        changed: Boolean,
+        l: Int,
+        t: Int,
+        r: Int,
+        b: Int,
+    ) {
+        val w = r - l
+        pages.forEach { (index, page) -> page.view.layout(index * w, 0, index * w + w, b - t) }
+        if (changed && settle == null && mode != Mode.HORIZONTAL) scrollTo(currentIndex * w, 0)
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        track(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                startGesture(event)
+                if (settle != null) {
+                    settle?.cancel()
+                    settle = null
+                    mode = Mode.HORIZONTAL
+                }
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> drop()
+            MotionEvent.ACTION_MOVE -> if (mode == Mode.NONE) decide(event)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endTracking()
+        }
+        return mode != Mode.NONE
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_DOWN) track(event)
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                track(event)
+                startGesture(event)
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> drop()
+            MotionEvent.ACTION_MOVE -> {
+                if (mode == Mode.NONE) decide(event)
+                if (mode == Mode.HORIZONTAL) drag(event.x)
+            }
+            MotionEvent.ACTION_UP -> release(event)
+            MotionEvent.ACTION_CANCEL -> {
+                val wasHorizontal = mode == Mode.HORIZONTAL
+                endTracking()
+                if (wasHorizontal) settleTo(currentIndex, userChange = false) else notifyIfIdle()
+            }
+        }
+        return true
+    }
+
+    private fun startGesture(event: MotionEvent) {
+        downX = event.x
+        downY = event.y
+        dragStartScroll = scrollX
+        mode = Mode.NONE
+    }
+
+    private fun decide(event: MotionEvent) {
+        val dx = event.x - downX
+        val dy = event.y - downY
+        if (hypot(dx, dy) <= slop) return
+        mode =
+            when {
+                abs(dx) > abs(dy) -> Mode.HORIZONTAL
+                dy > 0 && onSwipeDown != null -> Mode.VERTICAL
+                else -> Mode.DROPPED
+            }
+        parent?.requestDisallowInterceptTouchEvent(true)
+    }
+
+    private fun drop() {
+        if (mode == Mode.HORIZONTAL) settleTo(currentIndex, userChange = false)
+        mode = Mode.DROPPED
+    }
+
+    private fun drag(x: Float) {
+        val base = currentIndex * pageWidth
+        var offset = dragStartScroll - base + (downX - x)
+        val atStart = currentIndex == 0 && offset < 0
+        val atEnd = currentIndex >= count - 1 && offset > 0
+        if (atStart || atEnd) offset /= EDGE_RESISTANCE
+        offset = offset.coerceIn(-pageWidth.toFloat(), pageWidth.toFloat())
+        scrollTo(base + offset.roundToInt(), 0)
+    }
+
+    private fun release(event: MotionEvent) {
+        val tracker = velocity
+        tracker?.computeCurrentVelocity(MILLIS_PER_SECOND)
+        val vx = tracker?.xVelocity ?: 0f
+        val vy = tracker?.yVelocity ?: 0f
+        when (mode) {
+            Mode.HORIZONTAL -> {
+                val target = releaseTarget(vx)
+                endTracking()
+                settleTo(target, userChange = target != currentIndex)
+            }
+            Mode.VERTICAL -> {
+                val dy = event.y - downY
+                endTracking()
+                if (dy > height / DOWN_FRACTION || (vy > minFling && dy > slop)) onSwipeDown?.invoke()
+                notifyIfIdle()
+            }
+            else -> {
+                endTracking()
+                notifyIfIdle()
+            }
+        }
+    }
+
+    /** Past a third of the width, or flung the same way fast enough: the next page that way; else this one. */
+    private fun releaseTarget(vx: Float): Int {
+        val offset = scrollX - currentIndex * pageWidth
+        val target =
+            when {
+                offset > pageWidth / PAGE_FRACTION || (vx < -minFling && offset > 0) -> currentIndex + 1
+                offset < -pageWidth / PAGE_FRACTION || (vx > minFling && offset < 0) -> currentIndex - 1
+                else -> currentIndex
+            }
+        return target.coerceIn(0, maxOf(count - 1, 0))
+    }
+
+    private fun settleTo(
+        target: Int,
+        userChange: Boolean,
+    ) {
+        finishSettle()
+        if (target != currentIndex) {
+            currentIndex = target
+            populate()
+            updateActive()
+        }
+        val to = currentIndex * pageWidth
+        val from = scrollX
+        if (userChange) onPageSelected(currentIndex)
+        if (from == to) {
+            notifyIfIdle()
+            return
+        }
+        val duration = (SETTLE_MAX_MS * abs(to - from) / pageWidth.toFloat()).toLong().coerceIn(
+            SETTLE_MIN_MS,
+            SETTLE_MAX_MS,
+        )
+        val animator = ValueAnimator.ofInt(from, to)
+        animator.duration = duration
+        animator.interpolator = DecelerateInterpolator()
+        animator.addUpdateListener { scrollTo(it.animatedValue as Int, 0) }
+        animator.addListener(
+            object : AnimatorListenerAdapter() {
+                private var canceled = false
+
+                override fun onAnimationCancel(animation: Animator) {
+                    canceled = true
+                }
+
+                override fun onAnimationEnd(animation: Animator) {
+                    if (settle !== animation) return
+                    settle = null
+                    if (!canceled) scrollTo(to, 0)
+                    notifyIfIdle()
+                }
+            },
+        )
+        settle = animator
+        animator.start()
+    }
+
+    /** Ends a running settle at its target (hidden pager, programmatic jump). */
+    private fun finishSettle() {
+        val animator = settle ?: return
+        animator.end()
+        settle = null
+    }
+
+    private fun abortGesture() {
+        if (mode == Mode.HORIZONTAL) scrollTo(currentIndex * pageWidth, 0)
+        endTracking()
+    }
+
+    private fun track(event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            velocity?.clear()
+        }
+        val tracker = velocity ?: VelocityTracker.obtain().also { velocity = it }
+        tracker.addMovement(event)
+    }
+
+    private fun endTracking() {
+        mode = Mode.NONE
+        velocity?.recycle()
+        velocity = null
+    }
+
+    private fun notifyIfIdle() {
+        if (isIdle) onSettled()
+    }
+
+    override fun onDetachedFromWindow() {
+        finishSettle()
+        abortGesture()
+        super.onDetachedFromWindow()
+    }
+
+    override fun getAccessibilityClassName(): CharSequence = SwipePager::class.java.name
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isScrollable = count > 1
+        if (currentIndex < count - 1) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
+        if (currentIndex > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+    }
+
+    override fun performAccessibilityAction(
+        action: Int,
+        arguments: Bundle?,
+    ): Boolean {
+        val target =
+            when (action) {
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> currentIndex + 1
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> currentIndex - 1
+                else -> null
+            }
+        if (target == null) return super.performAccessibilityAction(action, arguments)
+        val possible = target in 0 until count
+        if (possible) {
+            setCurrentIndex(target)
+            onPageSelected(currentIndex)
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED)
+        }
+        return possible
+    }
+
+    private companion object {
+        const val SIZE_FALLBACK = 480
+        const val PAGE_FRACTION = 3
+        const val DOWN_FRACTION = 4
+        const val EDGE_RESISTANCE = 3f
+        const val MIN_FLING_PX_PER_S = 400
+        const val MILLIS_PER_SECOND = 1000
+        const val SETTLE_MAX_MS = 250L
+        const val SETTLE_MIN_MS = 80L
+    }
+}

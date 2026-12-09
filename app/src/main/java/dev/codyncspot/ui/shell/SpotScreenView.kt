@@ -1,0 +1,520 @@
+package dev.codyncspot.ui.shell
+
+import android.content.Context
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import dev.codyncspot.R
+import dev.codyncspot.data.Clock
+import dev.codyncspot.model.BotKey
+import dev.codyncspot.model.BotSummary
+import dev.codyncspot.model.HostId
+import dev.codyncspot.model.OverviewPage
+import dev.codyncspot.model.PairingState
+import dev.codyncspot.model.SpotState
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * The app's whole screen: the overview pages and the single-bot pages in [SwipePager]s, the page indicator, and the
+ * full screens (not paired, pairing, forget confirmation) on top. #18 builds it with the real pages' factories, feeds
+ * it [bind] and connects [onCancelPairing] / [onForgetHost] to the repository, system back to [handleBack] and the
+ * activity's started/stopped state to [setForeground]. It never writes anything itself.
+ *
+ * Burn-in: every 5 minutes the whole screen moves to another pose within ±4 px. The shell alone moves it: one
+ * translation of the common container, set in the same layout pass that gave every page, the indicator and the full
+ * screen the circle they now sit in ([ShellPage.setRoundViewport]), so no frame draws new layout at the old place or
+ * the other way round.
+ */
+@Suppress("TooManyFunctions", "LargeClass") // The shell's one view: binding, navigation, gates, timers, layout, a11y.
+class SpotScreenView internal constructor(
+    context: Context,
+    private val overviewPageFactory: OverviewPageFactory,
+    private val botPageFactory: BotPageFactory,
+    clock: Clock,
+    private val scheduler: ShellScheduler,
+) : ViewGroup(context) {
+    constructor(
+        context: Context,
+        overviewPageFactory: OverviewPageFactory,
+        botPageFactory: BotPageFactory,
+        clock: Clock,
+    ) : this(context, overviewPageFactory, botPageFactory, clock, MainThreadScheduler())
+
+    /** The user cancelled or closed the pairing screen. */
+    var onCancelPairing: () -> Unit = {}
+
+    /** The user confirmed forgetting this host (only this Spot's data; the computer is untouched). */
+    var onForgetHost: (HostId) -> Unit = {}
+
+    private val content = FrameLayout(context)
+    private val base = FrameLayout(context)
+    internal val overviewPager = SwipePager(context)
+    internal val botPager = SwipePager(context)
+    internal val indicator = PageIndicatorView(context)
+    internal val overlay = FullScreenStateView(context, clock)
+
+    private var state: SpotState? = null
+    internal var route: ShellRoute = ShellNavigation.START
+        private set
+    private var overviewPages: List<OverviewPage> = emptyList()
+    private var bots: List<BotSummary> = emptyList()
+    private var forgetting: HostId? = null
+
+    private var lastPairing: PairingState = PairingState.Idle
+    private var dismissedPairing: PairingState? = null
+    private var pairedDeadline: Long? = null
+    private var pairedDone = false
+    private val pairedTimeout = Runnable { pairedTick() }
+
+    private var foreground = true
+    internal var gateOpen = false
+        private set
+
+    private val seed = BurnIn.seed(clock.nowMillis())
+    private val burnStart = scheduler.nowMonotonicMillis()
+    private var burnDeferred = false
+    private val burnTick = Runnable { burnInTick() }
+
+    /** The burn-in offset the next layout pass applies, and the one the container shows. */
+    internal var targetOffset: Pair<Int, Int> = BurnIn.pose(seed, 0)
+        private set
+    internal var committedOffset: Pair<Int, Int> = 0 to 0
+        private set
+    internal var layoutPasses = 0
+        private set
+
+    private var stealGesture = false
+    private var ready = false
+    private var attached = false
+    private var fingerDown = false
+
+    init {
+        setBackgroundColor(context.getColor(R.color.spot_background))
+        base.addView(overviewPager, FrameLayout.LayoutParams(MATCH, MATCH))
+        base.addView(botPager, FrameLayout.LayoutParams(MATCH, MATCH))
+        base.addView(indicator, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
+        content.addView(base, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+        addView(content)
+        botPager.visibility = GONE
+        overviewPager.adapter = overviewAdapter()
+        botPager.adapter = botAdapter()
+        overviewPager.onPageSelected = { index ->
+            route = ShellNavigation.overviewAt(currentState(), index)
+            updateIndicator()
+        }
+        botPager.onPageSelected = { index ->
+            bots.getOrNull(index)?.let { route = ShellRoute.Bot(it.key) }
+            updateIndicator()
+        }
+        botPager.onSwipeDown = { backToOverview() }
+        overviewPager.onSettled = { burnInSettled() }
+        botPager.onSettled = { burnInSettled() }
+        overlay.onCancel = { cancelPairing() }
+        overlay.onCancelForget = { closeForget() }
+        overlay.onConfirmForget = { confirmForget() }
+        ready = true
+    }
+
+    /** Shows [state]: pages, where the user is, and any full screen. */
+    fun bind(state: SpotState) {
+        val old = this.state
+        this.state = state
+        route = ShellNavigation.reconcile(route, old, state)
+        overviewPages = state.overviewPages()
+        bots = state.botsInOrder()
+        if (forgetting != null && state.hosts.none { it.host.id == forgetting }) forgetting = null
+        trackPairing(state.pairing)
+        render()
+    }
+
+    /** System back: closes a full screen, or goes from a bot to its overview page; false when nothing to do. */
+    fun handleBack(): Boolean =
+        when {
+            forgetting != null && !pairingVisible() -> {
+                closeForget()
+                true
+            }
+            pairingVisible() -> {
+                if (lastPairing is PairingState.Paired) finishPaired() else cancelPairing()
+                true
+            }
+            route is ShellRoute.Bot -> {
+                backToOverview()
+                true
+            }
+            else -> false
+        }
+
+    /** Whether the app is in the foreground (#18 calls it from the activity); nothing runs or moves while it isn't. */
+    fun setForeground(foreground: Boolean) {
+        this.foreground = foreground
+        updateGate()
+    }
+
+    private fun currentState() = state ?: SpotState(emptyList(), PairingState.Idle)
+
+    private fun overviewAdapter() =
+        object : SwipePager.Adapter {
+            override val count: Int get() = overviewPages.size
+
+            override fun create(context: Context): ShellPage =
+                overviewPageFactory.create(context).also { page ->
+                    page.onBotTapped = { key -> openBot(key) }
+                    page.onHostLongPressed = { host -> openForget(host) }
+                }
+
+            override fun bind(
+                page: ShellPage,
+                index: Int,
+            ) {
+                val overview = page as ShellOverviewPage
+                val data = overviewPages[index]
+                overview.bind(data)
+                val host = data.host.host.id
+                overview.setHostAccessibilityAction(
+                    context.getString(R.string.shell_action_forget_host),
+                ) { openForget(host) }
+            }
+        }
+
+    private fun botAdapter() =
+        object : SwipePager.Adapter {
+            override val count: Int get() = bots.size
+
+            override fun create(context: Context): ShellPage = botPageFactory.create(context)
+
+            override fun bind(
+                page: ShellPage,
+                index: Int,
+            ) {
+                val bot = bots[index]
+                val host = currentState().hosts.first { it.host.id == bot.key.host }
+                (page as ShellBotPage).bind(bot, host)
+            }
+        }
+
+    internal fun openBot(key: BotKey) {
+        if (screen() != null || currentState().indexOfBot(key) < 0) return
+        route = ShellRoute.Bot(key)
+        render()
+    }
+
+    internal fun showOverviewPage(index: Int) {
+        route = ShellNavigation.overviewAt(currentState(), index)
+        render()
+    }
+
+    private fun backToOverview() {
+        val bot = route as? ShellRoute.Bot ?: return
+        route = ShellNavigation.backFrom(bot.key, currentState())
+        render()
+    }
+
+    private fun openForget(host: HostId) {
+        if (screen() != null || currentState().hosts.none { it.host.id == host }) return
+        forgetting = host
+        render()
+    }
+
+    private fun closeForget() {
+        forgetting = null
+        render()
+    }
+
+    private fun confirmForget() {
+        val host = forgetting ?: return
+        forgetting = null
+        route = ShellNavigation.overviewAt(currentState(), 0)
+        onForgetHost(host)
+        render()
+    }
+
+    private fun cancelPairing() {
+        dismissedPairing = lastPairing
+        onCancelPairing()
+        render()
+    }
+
+    // Pairing: a new Paired starts a 2 s monotonic deadline that survives re-binds and hidden time.
+    private fun trackPairing(pairing: PairingState) {
+        if (pairing == lastPairing) return
+        val wasPaired = lastPairing is PairingState.Paired
+        lastPairing = pairing
+        if (pairing == PairingState.Idle) dismissedPairing = null
+        scheduler.remove(pairedTimeout)
+        if (pairing is PairingState.Paired && !wasPaired) {
+            pairedDeadline = scheduler.nowMonotonicMillis() + PAIRED_MS
+            pairedDone = false
+        } else if (pairing !is PairingState.Paired) {
+            pairedDeadline = null
+            pairedDone = false
+        }
+    }
+
+    private fun pairedTick() {
+        val deadline = pairedDeadline ?: return
+        if (scheduler.nowMonotonicMillis() >= deadline) finishPaired() else schedulePaired()
+    }
+
+    private fun finishPaired() {
+        scheduler.remove(pairedTimeout)
+        pairedDone = true
+        render()
+    }
+
+    private fun schedulePaired() {
+        scheduler.remove(pairedTimeout)
+        val deadline = pairedDeadline ?: return
+        if (pairedDone || !gateOpen) return
+        val left = deadline - scheduler.nowMonotonicMillis()
+        if (left <= 0) finishPaired() else scheduler.postDelayed(left, pairedTimeout)
+    }
+
+    private fun pairingVisible(): Boolean {
+        val pairing = lastPairing
+        val expired = pairing is PairingState.Paired && pairedDone
+        return pairing != PairingState.Idle && pairing != dismissedPairing && !expired
+    }
+
+    private fun screen(): ShellScreen? {
+        val s = currentState()
+        val forgetHost = forgetting?.let { id -> s.hosts.firstOrNull { it.host.id == id }?.host }
+        return when {
+            pairingVisible() -> ShellScreen.Pairing(lastPairing)
+            forgetHost != null -> ShellScreen.Forget(forgetHost)
+            s.isUnpaired -> ShellScreen.Unpaired
+            else -> null
+        }
+    }
+
+    private fun render() {
+        val screen = screen()
+        if (screen != overlay.screen) overlay.show(screen)
+        if (screen != null && fingerDown) stealGesture = true
+        base.importantForAccessibility =
+            if (screen == null) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        base.descendantFocusability = if (screen == null) FOCUS_AFTER_DESCENDANTS else FOCUS_BLOCK_DESCENDANTS
+        when (val r = route) {
+            is ShellRoute.Bot -> {
+                overviewPager.clear()
+                overviewPager.visibility = GONE
+                botPager.visibility = VISIBLE
+                botPager.refresh(currentState().indexOfBot(r.key))
+            }
+            is ShellRoute.Overview -> {
+                botPager.clear()
+                botPager.visibility = GONE
+                overviewPager.visibility = VISIBLE
+                overviewPager.refresh(r.pageIndex)
+            }
+        }
+        updateIndicator()
+        updateGate()
+    }
+
+    private fun updateIndicator() {
+        when (val r = route) {
+            is ShellRoute.Bot -> indicator.setPages(bots.size, currentState().indexOfBot(r.key), numbersOnly = true)
+            is ShellRoute.Overview -> indicator.setPages(overviewPages.size, r.pageIndex, numbersOnly = false)
+        }
+    }
+
+    // The gate: attached, shown, window visible and app in the foreground. Closed, nothing is active or scheduled.
+    private fun updateGate() {
+        val open = attached && isShown && windowVisibility == VISIBLE && foreground
+        val opened = open && !gateOpen
+        gateOpen = open
+        val pages = open && screen() == null
+        overviewPager.setPagesShown(pages && route is ShellRoute.Overview)
+        botPager.setPagesShown(pages && route is ShellRoute.Bot)
+        overlay.setAnimating(open && overlay.screen != null)
+        if (open) {
+            schedulePaired()
+            if (opened) burnInResume()
+        } else {
+            scheduler.remove(pairedTimeout)
+            scheduler.remove(burnTick)
+        }
+    }
+
+    private fun burnInResume() {
+        burnInApply(currentCycle())
+        scheduleBurnIn()
+    }
+
+    private fun currentCycle() = (scheduler.nowMonotonicMillis() - burnStart) / BurnIn.PERIOD_MS
+
+    private fun scheduleBurnIn() {
+        scheduler.remove(burnTick)
+        val next = burnStart + (currentCycle() + 1) * BurnIn.PERIOD_MS
+        scheduler.postDelayed(next - scheduler.nowMonotonicMillis(), burnTick)
+    }
+
+    private fun burnInTick() {
+        if (!gateOpen) return
+        if (overviewPager.isIdle && botPager.isIdle) burnInApply(currentCycle()) else burnDeferred = true
+        scheduleBurnIn()
+    }
+
+    private fun burnInSettled() {
+        if (burnDeferred && gateOpen) burnInApply(currentCycle())
+    }
+
+    private fun burnInApply(cycle: Long) {
+        burnDeferred = false
+        val (dx, dy) = BurnIn.pose(seed, cycle)
+        applyBurnIn(dx, dy)
+    }
+
+    /** Stages a burn-in offset; the next layout pass lays everything out for it and moves the container. */
+    internal fun applyBurnIn(
+        dx: Int,
+        dy: Int,
+    ) {
+        val next = dx.coerceIn(-BurnIn.MAX_PX, BurnIn.MAX_PX) to dy.coerceIn(-BurnIn.MAX_PX, BurnIn.MAX_PX)
+        if (next == targetOffset && next == committedOffset) return
+        targetOffset = next
+        requestLayout()
+    }
+
+    override fun onMeasure(
+        widthMeasureSpec: Int,
+        heightMeasureSpec: Int,
+    ) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        setMeasuredDimension(w, h)
+        val (dx, dy) = targetOffset
+        val cx = w / 2f - dx
+        val cy = h / 2f - dy
+        val r = min(w, h) / 2f
+        val contentBottom = placeIndicator(cx, cy, r)
+        val viewport = RoundViewport(cx, cy, r, contentBottom)
+        overviewPager.setViewport(viewport)
+        botPager.setViewport(viewport)
+        overlay.setCircle(cx, cy, r)
+        content.measure(
+            MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY),
+        )
+    }
+
+    /** Puts the indicator as low as its whole box fits in the circle; returns where page content has to end. */
+    private fun placeIndicator(
+        cx: Float,
+        cy: Float,
+        r: Float,
+    ): Float {
+        if (indicator.visibility == GONE) return cy + r
+        val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        indicator.measure(unspecified, unspecified)
+        val half = indicator.measuredWidth / 2f
+        val reach = r - INDICATOR_EDGE
+        val bottom = cy + sqrt(reach * reach - half * half)
+        val top = (bottom - indicator.measuredHeight).toInt()
+        val lp = indicator.layoutParams as FrameLayout.LayoutParams
+        val left = (cx - half).toInt()
+        if (lp.leftMargin != left || lp.topMargin != top) {
+            lp.leftMargin = left
+            lp.topMargin = top
+            base.forceLayout()
+            content.forceLayout()
+        }
+        return top - INDICATOR_GAP
+    }
+
+    override fun onLayout(
+        changed: Boolean,
+        l: Int,
+        t: Int,
+        r: Int,
+        b: Int,
+    ) {
+        content.layout(0, 0, r - l, b - t)
+        // Same pass as the measure that used targetOffset: the translation and the new layout reach the same frame.
+        content.translationX = targetOffset.first.toFloat()
+        content.translationY = targetOffset.second.toFloat()
+        committedOffset = targetOffset
+        layoutPasses++
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                fingerDown = true
+                stealGesture = false
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> fingerDown = false
+        }
+        val handled = super.dispatchTouchEvent(event)
+        if (!fingerDown) stealGesture = false
+        return handled
+    }
+
+    /** A full screen that opened mid-gesture takes the rest of it, so the page beneath gets a CANCEL, never a click. */
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean = stealGesture
+
+    override fun onTouchEvent(event: MotionEvent): Boolean = stealGesture
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        attached = true
+        updateGate()
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        attached = false
+        updateGate()
+    }
+
+    override fun onVisibilityChanged(
+        changedView: View,
+        visibility: Int,
+    ) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (ready) updateGate()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (ready) updateGate()
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        if (route is ShellRoute.Bot && overlay.screen == null) {
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction(
+                    R.id.shell_action_back_to_overview,
+                    context.getString(R.string.shell_action_back_to_overview),
+                ),
+            )
+        }
+    }
+
+    override fun performAccessibilityAction(
+        action: Int,
+        arguments: Bundle?,
+    ): Boolean {
+        if (action == R.id.shell_action_back_to_overview && route is ShellRoute.Bot && overlay.screen == null) {
+            backToOverview()
+            return true
+        }
+        return super.performAccessibilityAction(action, arguments)
+    }
+
+    private companion object {
+        const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+        const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+        const val PAIRED_MS = 2_000L
+        const val INDICATOR_EDGE = 6f
+        const val INDICATOR_GAP = 4f
+    }
+}

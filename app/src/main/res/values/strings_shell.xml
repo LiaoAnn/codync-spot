@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The shell's words (#22): navigation, pairing, forget. Terms follow Codync v2.58.3 zh-Hant.json (Apache-2.0)
+  where it has them ("核對 {name} 上顯示的碼", "要忘記 {name} 嗎？", "忘記", "取消", the Tailscale advice),
+  reworded short for Taiwan and the Spot. The unpaired help is a placeholder until #18.
+-->
+<resources>
+    <string name="shell_page_of">第 %1$d 頁，共 %2$d 頁</string>
+    <item name="shell_action_back_to_overview" type="id" />
+    <string name="shell_action_back_to_overview">回到總覽</string>
+    <string name="shell_action_forget_host">忘記這台電腦</string>
+
+    <string name="shell_cancel">取消</string>
+    <string name="shell_close">關閉</string>
+    <string name="shell_forget">忘記</string>
+
+    <string name="shell_unpaired_title">還沒有配對電腦</string>
+    <string name="shell_unpaired_message">在電腦上執行 codync-host pair，用開發機把連結送進 Spot，再到電腦上核准。</string>
+
+    <string name="shell_waiting_title">等待配對連結</string>
+    <string name="shell_waiting_message">用開發機把電腦給的連結送進 Spot。</string>
+    <string name="shell_contacting_title">正在聯絡「%1$s」…</string>
+    <string name="shell_approve_title">核對「%1$s」上顯示的碼</string>
+    <string name="shell_approve_message">在電腦上確認是同一組數字</string>
+    <string name="shell_code_description">核對碼 %1$s</string>
+    <string name="shell_paired_title">已配對「%1$s」</string>
+
+    <string name="shell_failed_expired_title">配對碼已過期</string>
+    <string name="shell_failed_expired_message">請在電腦上重新執行配對。</string>
+    <string name="shell_failed_denied_title">電腦拒絕了配對</string>
+    <string name="shell_failed_denied_message">請重新配對，並在電腦上核准。</string>
+    <string name="shell_failed_in_account_title">這台電腦已加入 Codync 帳號</string>
+    <string name="shell_failed_in_account_message">Spot 只能配對沒有加入帳號的電腦。</string>
+    <string name="shell_failed_rate_limited_title">嘗試太多次了</string>
+    <string name="shell_failed_rate_limited_message">請等幾分鐘再試。</string>
+    <string name="shell_failed_closed_title">電腦沒有開放配對</string>
+    <string name="shell_failed_closed_message">請在電腦上重新執行 codync-host pair。</string>
+    <string name="shell_failed_unreachable_title">無法連線到電腦</string>
+    <string name="shell_failed_unreachable_message">請確認在同一網路，或 Tailscale 已開啟。</string>
+    <string name="shell_failed_bad_link_title">配對連結無效</string>
+    <string name="shell_failed_bad_link_message">請在電腦上重新產生連結。</string>
+    <string name="shell_failed_update_title">版本不相容</string>
+    <string name="shell_failed_update_message">請更新電腦上的 codync-host 或 Spot。</string>
+    <string name="shell_failed_too_many_title">配對的電腦太多了</string>
+    <string name="shell_failed_too_many_message">請先忘記一台不用的電腦。</string>
+    <string name="shell_failed_already_title">這台電腦已經配對過</string>
+    <string name="shell_failed_already_message">它的 bot 已經在總覽裡。</string>
+
+    <string name="shell_forget_title">要忘記「%1$s」嗎？</string>
+    <string name="shell_forget_message">只清除 Spot 上的資料。要讓電腦也移除，請在電腦上撤銷這台裝置。</string>
+</resources>
