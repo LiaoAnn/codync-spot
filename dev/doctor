@@ -10,6 +10,12 @@ bad()  { printf '  FAIL  %s\n' "$*"; fail=1; }
 warn() { printf '  warn  %s\n' "$*"; }
 
 echo "codync-spot doctor — $(uname -srm)"
+if command -v wt-exec >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
+  ok "host: the homelab's shared dev pool (no Docker here; wt-up runs this worktree's sandbox)"
+  echo "  The Spot is not reachable from the pool (by design); build, tests, test host and round"
+  echo "  screenshots work. Sandbox state: wt-status $ROOT"
+  exit 0
+fi
 grep -qi microsoft /proc/version 2>/dev/null && ok "host: WSL" || ok "host: Linux"
 
 case "$(uname -m)" in

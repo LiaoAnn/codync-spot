@@ -27,5 +27,9 @@ ENV CODYNC_HOME=/data \
     CODYNC_VAULT=folder \
     CODYNC_AGENT_SHIMS=off
 COPY testhost-entrypoint.sh /entrypoint.sh
-EXPOSE 19222
+COPY testhost-admin.py /opt/testhost-admin.py
+# 19222: the host's API and /channel. 19223: testhost-admin.py, the helper ./dev/testhost calls
+# from the dev container (pair, approve, fake-bot, token, logs), since the host's own CLI and its
+# control API work only on the host's loopback.
+EXPOSE 19222 19223
 ENTRYPOINT ["/entrypoint.sh"]
