@@ -145,7 +145,7 @@ class PagerArrowsScreenshotTest {
 
     private fun assertBotDoesNotOverlapArrows(view: SpotScreenView) {
         val page = (view.botPager.pageAt(view.botPager.currentIndex) as ArrowBot).view
-        val arrowBoxes = listOf(Rect(12, 226, 24, 254), Rect(456, 226, 468, 254))
+        val arrowBoxes = listOf(Rect(12, 219, 30, 261), Rect(450, 219, 468, 261))
         assertTrue(page.childCount > 0)
         for (i in 0 until page.childCount) {
             val child = page.getChildAt(i)
@@ -160,8 +160,8 @@ class PagerArrowsScreenshotTest {
         view.showOverviewPage(1)
         val baseline = shoot(view, "overview-burn-in-baseline")
         val background = context.getColor(R.color.spot_background)
-        val points = (12..23).flatMap { x -> (226..253).map { y -> x to y } } +
-            (456..467).flatMap { x -> (226..253).map { y -> x to y } }
+        val points = (12..29).flatMap { x -> (219..260).map { y -> x to y } } +
+            (450..467).flatMap { x -> (219..260).map { y -> x to y } }
         val ink = points.filter { (x, y) -> baseline.getPixel(x, y) != background }
         assertTrue("left arrow pixels", ink.count { it.first < 32 } > 20)
         assertTrue("right arrow pixels", ink.count { it.first > 448 } > 20)
@@ -179,7 +179,7 @@ class PagerArrowsScreenshotTest {
         val view = screen()
         bot(view, 2)
         val original = RoundShot.capture(view, "arrows-bot-size-reference")
-        // A second render at 2x, not a new layout. A 60mm diameter makes the 12x28px hint about 1.5x3.5mm.
+        // A second render at 2x, not a new layout. A 60mm diameter makes the 18x42px hint about 2.25x5.25mm.
         val bitmap = Bitmap.createBitmap(960, 960, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.BLACK)

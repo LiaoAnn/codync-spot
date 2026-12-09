@@ -7,7 +7,7 @@ import android.graphics.Path
 import kotlin.math.abs
 import kotlin.math.min
 
-/** Original decorative chevrons. Bounds including stroke at 480px: x12..24 / 456..468, y226..254. */
+/** Original decorative chevrons. Bounds including stroke at 480px: x12..30 / 450..468, y219..261. */
 internal class PagerArrows {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -44,14 +44,19 @@ internal class PagerArrows {
         path.moveTo(backX, cy - half)
         path.lineTo(tipX, cy)
         path.lineTo(backX, cy + half)
+        val save = canvas.save()
+        val left = min(tipX, backX) - STROKE_PX / 2
+        // Some native rasterizers leave a one-pixel cap fringe; keep the declared hint reservation exact.
+        canvas.clipRect(left, cy - HEIGHT_PX / 2, left + WIDTH_PX, cy + HEIGHT_PX / 2)
         canvas.drawPath(path, paint)
+        canvas.restoreToCount(save)
     }
 
     private companion object {
         const val EDGE_PX = 12f
-        const val WIDTH_PX = 12f
-        const val HEIGHT_PX = 28f
-        const val STROKE_PX = 3f
+        const val WIDTH_PX = 18f
+        const val HEIGHT_PX = 42f
+        const val STROKE_PX = 5f
         const val ALPHA = 97 // White at 38% opacity; no continuous animation.
     }
 }
