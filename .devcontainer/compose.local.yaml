@@ -20,9 +20,6 @@ services:
 
   testhost:
     profiles: [testhost]       # opt-in here: ./dev/testhost up
-    build:
-      network: host
-    image: codync-spot-testhost:v2.58.3
     # Own ports per worktree, only on localhost (the dev container uses host networking).
     ports:
       - "127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}:19222"

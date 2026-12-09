@@ -28,16 +28,27 @@ services:
       - gradle:/gradle            # shared Gradle cache (all worktrees)
 
   # Throwaway Codync host v2.58.3 with upstream fake_agent.py. Starts with the sandbox; ./dev/testhost
-  # talks to it. Its data is a tmpfs: recreating the container wipes it.
+  # talks to it. No image build: a pinned public Python image runs testhost/testhost.py, which
+  # downloads the host (sha256 checked). Its data is a tmpfs: recreating the container wipes it.
   testhost:
-    build:
-      context: .
-      dockerfile: testhost.Dockerfile
+    # python:3.12-slim-bookworm (Docker Hub official), digest pinned.
+    image: python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+    command: ["python3", "-u", "/opt/testhost/testhost.py"]
+    init: true
     tmpfs: [/data]
+    volumes:
+      - ./testhost:/opt/testhost:ro
+      - testhost-cache:/cache     # this worktree's download cache, checked on every start
     environment:
+      # Same isolation env as upstream's test host (host/tests/common/src/lib.rs).
+      CODYNC_HOME: /data
+      CODYNC_AGENT_CHECKS: "off"
+      CODYNC_VAULT: folder
+      CODYNC_AGENT_SHIMS: "off"
       # off (default): the test host never registers with the Codync cloud relay. on: it does, like a
       # normal host (needed only to reach it from a real device through the relay).
       CODYNC_TESTHOST_CLOUD: ${CODYNC_TESTHOST_CLOUD:-off}
 
 volumes:
   gradle: { external: true, name: codync-spot-gradle }
+  testhost-cache: {}

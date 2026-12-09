@@ -2,7 +2,7 @@
 # ./dev/testhost status|pair|approve <code>|fake-bot|bots|token|logs   (and up|down on your own machine)
 # This worktree's throwaway codync-host v2.58.3 (NOT the real brain/codync hosts).
 # From the dev container its API is $CODYNC_TESTHOST_URL; the commands below go through its admin
-# helper ($CODYNC_TESTHOST_ADMIN, .devcontainer/testhost-admin.py).
+# helper ($CODYNC_TESTHOST_ADMIN, .devcontainer/testhost/testhost.py).
 source "$(dirname "$0")/_common.sh"
 cmd="${1:-}"
 if [ "$MODE" = local ] && { [ "$cmd" = up ] || [ "$cmd" = down ]; }; then
