@@ -1,0 +1,177 @@
+[
+  {
+    "file": ".agents/skills/animate/RECIPES.md",
+    "repo": "emilkowalski/skills",
+    "ref": "1251a9da920a3bb161f5210fa812c0d5e3405712",
+    "upstream_path": "skills/animate/RECIPES.md",
+    "sha256": "129cddcba35dedacd307ef2de7f2c71e6d23efd9c1756dde44168241207581f9"
+  },
+  {
+    "file": ".agents/skills/animate/SKILL.md",
+    "repo": "emilkowalski/skills",
+    "ref": "1251a9da920a3bb161f5210fa812c0d5e3405712",
+    "upstream_path": "skills/animate/SKILL.md",
+    "sha256": "4ce49ea635ec175b45552bae070ea07b2d6aa5367047994250c1c095b71c8585"
+  },
+  {
+    "file": ".agents/skills/find-animation-opportunities/SKILL.md",
+    "repo": "emilkowalski/skills",
+    "ref": "1251a9da920a3bb161f5210fa812c0d5e3405712",
+    "upstream_path": "skills/find-animation-opportunities/SKILL.md",
+    "sha256": "331479e0d867f90d637ef3ef1bdbbd38498d144ab493442afdfbc138abc751b4"
+  },
+  {
+    "file": ".agents/skills/ui-animation/SKILL.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/SKILL.md",
+    "sha256": "d9d3c21e95892396b3854739ce059ef5e4c00c7fae7a486632b401fd1b74d41c"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/choreography.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/choreography.md",
+    "sha256": "36aa77068124f009e8b44944eeef907fd617a6ab9d136d83442acea6f21bc448"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/clip-path-techniques.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/clip-path-techniques.md",
+    "sha256": "bf22399db0579a7b289c4234b4729994d72a9e859258e2c60290990f7432deb1"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/code-output.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/code-output.md",
+    "sha256": "3bc62e3503268280c451ddf05deed9f557006771e61f0d9fa32c9b766cf6bb8c"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/component-patterns.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/component-patterns.md",
+    "sha256": "b669704adae8545cb3b85132bf5b9bb45b40f1bc4fd16face3923e338f43c409"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/contextual-animations.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/contextual-animations.md",
+    "sha256": "ead3232e5c00ea227daedb472a1ab42eb8599dcb0279b22d57dfe1a04419ea02"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/curve-fitting.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/curve-fitting.md",
+    "sha256": "5cf650743531385643f012549042ce6378ae40416b44da2da43fffe34222906d"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/debugging-symptoms.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/debugging-symptoms.md",
+    "sha256": "1b0726a9a293a1d9a73758f03b1a3b4af4edf54bc8ae7cfce729a01c1bbbc22d"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/decision-framework.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/decision-framework.md",
+    "sha256": "140b47e450487c86316af316dc8d18de0852943e63ac75c40fcf8696e6d951e9"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/gesture-drag.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/gesture-drag.md",
+    "sha256": "e40667396caa1f811b314168cc938a9c4e64ac5a53efad34c2bd41042aede55f"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/interface-sfx.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/interface-sfx.md",
+    "sha256": "5f6e365c32845057aae74749155b87a74f5b731b4cea901c8d9d824e25bb16a1"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/measurement-guide.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/measurement-guide.md",
+    "sha256": "ed53ef060cc5f20f5b44df635692c22cfb39334dd2375b9c49018deca22d15ce"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/performance-deep-dive.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/performance-deep-dive.md",
+    "sha256": "f3f43c733bac58c4e64f13c769f7a360c39c0d446c886f79d929e76ae8b5fdfc"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/review-format.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/review-format.md",
+    "sha256": "565456c30c5c97fc788331f395a785e5822a9fff4eaf0a496bc04ea8915dbd90"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/scroll-animations.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/scroll-animations.md",
+    "sha256": "536a21a8c3c08db50beec1d81471cbfc1e6bc33d8be4fd0868142d988e48a5bb"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/spring-animations.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/spring-animations.md",
+    "sha256": "0012d3aecb3bd47ac0eeb7d8ce6bf78b017af4ccfe9a5f89f6397355001c38ee"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/svg-animation.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/svg-animation.md",
+    "sha256": "8f36b22bb9b29ff1676b2fb33c09710c71354e952928ee577924a60c7900f9dd"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/transition-recipes.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/transition-recipes.md",
+    "sha256": "ffc6e1fc9f053259c8c12dd2fbd7495fe364e88b206eabfc9a29ce741927b432"
+  },
+  {
+    "file": ".agents/skills/ui-animation/references/vocabulary.md",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "skills/ui-animation/references/vocabulary.md",
+    "sha256": "edb6a64b2fdf99d59f7087b1be38f779d8b8a614b6ed1b108275ea55a9633f09"
+  },
+  {
+    "file": ".agents/skills/find-animation-opportunities/LICENSE",
+    "repo": "emilkowalski/skills",
+    "ref": "1251a9da920a3bb161f5210fa812c0d5e3405712",
+    "upstream_path": "LICENSE",
+    "sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b"
+  },
+  {
+    "file": ".agents/skills/animate/LICENSE",
+    "repo": "emilkowalski/skills",
+    "ref": "1251a9da920a3bb161f5210fa812c0d5e3405712",
+    "upstream_path": "LICENSE",
+    "sha256": "4ff5bdb7887ec1435c9cab0e8d1a7caee704d894d65c2a008ccc68b1cc2f260b"
+  },
+  {
+    "file": ".agents/skills/ui-animation/LICENSE",
+    "repo": "mblode/agent-skills",
+    "ref": "6e591042c56b80dab013822d4d17f4cb0d143dcc",
+    "upstream_path": "LICENSE.md",
+    "sha256": "81ac64b19ea7ae7f9a8d197705df58f48ffca02c74fca13e565dedf4f7595b46"
+  }
+]

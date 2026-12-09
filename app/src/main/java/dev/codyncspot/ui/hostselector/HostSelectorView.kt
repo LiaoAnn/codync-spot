@@ -1,5 +1,6 @@
 package dev.codyncspot.ui.hostselector
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
@@ -11,6 +12,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.animation.DecelerateInterpolator
 import android.widget.TextView
 import dev.codyncspot.R
 import dev.codyncspot.model.HostFilter
@@ -44,6 +46,9 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     private var scrolling = false
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var restoreFocus: View? = null
+    private var opened = false
+    private var fade: ValueAnimator? = null
+    private val easing = DecelerateInterpolator()
 
     init {
         visibility = GONE
@@ -64,39 +69,26 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     }
 
     override fun render(state: HostSelectorState) {
-        rows.forEach {
-            it.cancelHold()
-            removeView(it)
-        }
+        val previous = rows.associateBy { it.tag as HostFilter }
+        rows.forEach { it.cancelHold() }
         rows.clear()
         this.state = state
         val filters = listOf(HostFilter.All) + state.hosts.map { HostFilter.Single(it.host.id) }
         filters.forEachIndexed { index, filter ->
             val host = state.hosts.getOrNull(index - 1)
             val name = host?.host?.name ?: context.getString(R.string.selector_all)
-            val unique = if (host != null && state.hosts.count { it.host.name == name } > 1) {
-                context.getString(R.string.selector_duplicate, name, index)
-            } else {
-                name
-            }
-            val row = SelectorRow(context, host?.host?.id)
+            val unique = uniqueName(state, name, index)
+            val row = previous[filter] ?: createRow(filter, host?.host?.id)
             val selected = state.selected == filter
             row.isSelected = selected
-            row.addView(
-                label(TITLE_SP).apply { text = (if (selected) "✓ " else "") + name },
-                android.widget.LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
-            )
-            if (host != null) {
-                row.addView(
-                    label(BODY_SP).apply { text = selectorHealthText(context, host) },
-                    android.widget.LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
-                )
-            }
+            (row.getChildAt(0) as TextView).text = (if (selected) "✓ " else "") + name
+            if (host != null) (row.getChildAt(1) as TextView).text = selectorHealthText(context, host)
             row.contentDescription = unique + if (host == null) "" else "，" + selectorHealthText(context, host)
             row.setBackgroundColor(if (selected) Color.parseColor("#2A303D") else Color.parseColor("#161A22"))
             row.setOnClickListener {
-                setOpen(false)
+                confirmRow(row)
                 onSelected(filter)
+                setOpen(false)
             }
             row.forget = {
                 setOpen(false)
@@ -104,10 +96,44 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             }
             row.forgetLabel = context.getString(R.string.selector_forget, unique)
             rows += row
-            addView(row)
+            if (row.parent == null) addView(row)
         }
-        pendingFocus = true
+        previous.values.filter { it !in rows }.forEach { removeView(it) }
+        rows.forEachIndexed { index, row ->
+            if (indexOfChild(row) != index + 1) {
+                removeView(row)
+                addView(row, index + 1)
+            }
+        }
+        pendingFocus = pendingFocus || visibility != VISIBLE
         requestLayout()
+    }
+
+    private fun uniqueName(state: HostSelectorState, name: String, index: Int): String =
+        if (index > 0 && state.hosts.count { it.host.name == name } > 1) {
+            context.getString(R.string.selector_duplicate, name, index)
+        } else {
+            name
+        }
+
+    private fun createRow(filter: HostFilter, id: HostId?) = SelectorRow(context, id).apply {
+        tag = filter
+        addView(label(TITLE_SP), wrapLabel())
+        if (id != null) addView(label(BODY_SP), wrapLabel())
+    }
+
+    private fun wrapLabel() = android.widget.LinearLayout.LayoutParams(
+        LayoutParams.WRAP_CONTENT,
+        LayoutParams.WRAP_CONTENT,
+    )
+
+    private fun confirmRow(row: SelectorRow) {
+        rows.forEach {
+            it.isSelected = it === row
+            val title = it.getChildAt(0) as TextView
+            title.text = (if (it.isSelected) "✓ " else "") + title.text.toString().removePrefix("✓ ")
+            it.setBackgroundColor(Color.parseColor(if (it.isSelected) "#2A303D" else "#161A22"))
+        }
     }
 
     private fun focusIndex() {
@@ -121,18 +147,75 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
 
     override fun setOpen(open: Boolean) {
         rows.forEach { it.cancelHold() }
-        if (open && visibility != VISIBLE) {
-            restoreFocus = rootView.findFocus()?.takeIf { it !== this }
-            visibility = VISIBLE
+        if (opened == open) return
+        opened = open
+        importantForAccessibility = if (open) {
+            IMPORTANT_FOR_ACCESSIBILITY_YES
+        } else {
+            IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+        if (open) {
+            restoreFocus = rootView.findFocus()?.takeIf { it !== this && it !in rows }
+            if (visibility != VISIBLE) {
+                alpha = 0f
+                visibility = VISIBLE
+            }
             pendingFocus = true
             requestLayout()
             requestFocus()
         } else if (!open) {
-            visibility = GONE
             restoreFocus?.takeIf { it.isAttachedToWindow && it.visibility == VISIBLE }?.requestFocus()
             restoreFocus = null
         }
+        fadeToState()
     }
+
+    private fun fadeToState() {
+        fade?.cancel()
+        fade = null
+        val target = if (opened) 1f else 0f
+        val visible = isAttachedToWindow && isShown && windowVisibility == VISIBLE
+        if (!visible || !ValueAnimator.areAnimatorsEnabled()) {
+            alpha = target
+            visibility = if (opened) VISIBLE else GONE
+            return
+        }
+        val animator = ValueAnimator.ofFloat(alpha, target)
+        fade = animator
+        animator.duration = if (opened) OPEN_MILLIS else CLOSE_MILLIS
+        animator.interpolator = easing
+        animator.addUpdateListener {
+            alpha = it.animatedValue as Float
+            if (it.animatedFraction == 1f && fade === animator) {
+                fade = null
+                visibility = if (opened) VISIBLE else GONE
+            }
+        }
+        animator.start()
+    }
+
+    private fun finishFade(updateVisibility: Boolean = true) {
+        fade?.cancel()
+        fade = null
+        alpha = if (opened) 1f else 0f
+        if (updateVisibility) visibility = if (opened) VISIBLE else GONE
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (visibility != VISIBLE) finishFade(updateVisibility = false)
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility != VISIBLE) {
+            finishFade(updateVisibility = false)
+            if (!opened && this.visibility == VISIBLE) this.visibility = GONE
+        }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean =
+        if (!opened) true else super.dispatchTouchEvent(event)
 
     override fun setRoundViewport(
         circleCenterXInPagePx: Float,
@@ -278,10 +361,13 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
 
     override fun onDetachedFromWindow() {
         setOpen(false)
+        finishFade()
         super.onDetachedFromWindow()
     }
 
     private companion object {
+        const val OPEN_MILLIS = 180L
+        const val CLOSE_MILLIS = 120L
         const val MENU_TOP = 100
         const val TITLE_SP = 24f
         const val BODY_SP = 20f
