@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Overview page (#20). 正在連線… / 正在重新連線… / 連不上 / 需要你: upstream Codync v2.58.3
+  apps/ios/Kit/Sources/CodyncKit/Resources/Languages/zh-Hant.json (Apache-2.0); the rest written for Spot.
+-->
+<resources>
+    <string name="overview_page">・%1$d/%2$d</string>
+    <string name="overview_header_description">%1$s，第 %2$d 頁，共 %3$d 頁</string>
+    <string name="overview_bot_description">%1$s，%2$s，%3$s，%4$s</string>
+    <string name="overview_stale_description">%1$s，%2$s</string>
+    <string name="overview_connecting">正在連線…</string>
+    <string name="overview_reconnecting">正在重新連線…</string>
+    <string name="overview_empty">這台電腦沒有 bot</string>
+    <string name="overview_offline">連不上・最後更新 %1$s</string>
+    <string name="overview_offline_never">連不上・尚無更新紀錄</string>
+    <string name="overview_pairing_title">需要重新配對</string>
+    <string name="overview_pairing_revoked">這台 Spot 已從電腦上移除，\n請在電腦上重新配對。</string>
+    <string name="overview_pairing_expired">配對已過期，\n請在電腦上重新配對。</string>
+    <string name="overview_pairing_identity">電腦的身分變了，\n確認是同一台後再重新配對。</string>
+    <string name="overview_update_title">需要更新</string>
+    <string name="overview_update_host">電腦端的版本太舊，\n請先更新電腦上的程式。</string>
+    <string name="overview_update_app">這個 App 的版本太舊，\n請更新 Spot Bot。</string>
+    <!-- The host's accessibility action (#18 sets its label and what it opens). -->
+    <item name="overview_host_action" type="id" />
+</resources>
