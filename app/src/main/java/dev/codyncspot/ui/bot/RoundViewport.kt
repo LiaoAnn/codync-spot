@@ -16,6 +16,12 @@ internal data class RoundViewport(
     val radius: Float,
     val contentBottom: Float,
 ) {
+    /**
+     * Where the lowest text row ends: [contentBottom], but never so low that the row gets narrower than it is at the
+     * default 30 px reserve (a page with no indicator, or an indicator measured at the frame's edge).
+     */
+    val lowestRowBottom: Float get() = min(contentBottom, centerY + radius * LOWEST_ROW)
+
     /** Half the circle's width at height [y]; 0 outside the circle. */
     fun halfChord(y: Float): Float {
         val dy = y - centerY
@@ -62,6 +68,9 @@ internal data class RoundViewport(
     companion object {
         /** Kept between the circle and anything drawn, against anti-aliasing and rounding (not an inset). */
         const val EDGE_PX = 1f
+
+        /** The default reserve's line (210 px below the centre of a radius-240 circle) as a share of the radius. */
+        const val LOWEST_ROW = 0.875f
 
         val DEFAULT = RoundViewport(240f, 240f, 240f, 450f)
     }

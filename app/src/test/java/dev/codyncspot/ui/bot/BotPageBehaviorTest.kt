@@ -89,8 +89,10 @@ class BotPageBehaviorTest {
         page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = SpotFixtures.NOW - 600_000L))
         assertEquals("部署小幫手", page.nameView.text.toString())
         assertEquals("連不上我的電腦", page.hostView.text.toString())
-        assertEquals("最後更新 10:32", page.noteView.text.toString())
+        assertEquals("最後更新 12/9 10:32", page.noteView.text.toString())
         assertTrue("dimmed", avatar.alpha < 1f)
+        // The dot keeps its full colour: dimmed, the coral dot would drop below 3:1 contrast.
+        assertEquals(1f, recorders.dot!!.alpha)
         assertEquals(context.getColor(R.color.spot_text_disabled), page.nameView.currentTextColor)
         page.bind(ops, mine)
         assertEquals(1f, avatar.alpha)
@@ -99,9 +101,12 @@ class BotPageBehaviorTest {
     }
 
     @Test
-    fun lastHeardShowsTheDateOnAnotherDayAndIsNeverMadeUp() {
+    fun lastHeardAlwaysHasItsDateSoItNeverGoesStaleAndIsNeverMadeUp() {
         page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = SpotFixtures.NOW - 12 * 3_600_000L))
         assertEquals("最後更新 12/8 22:42", page.noteView.text.toString())
+        // A host clock ahead of the Spot's never shows an update from the future.
+        page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = SpotFixtures.NOW + 3_600_000L))
+        assertEquals("最後更新 12/9 10:42", page.noteView.text.toString())
         page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = null))
         assertEquals("尚無更新紀錄", page.noteView.text.toString())
     }
@@ -140,7 +145,7 @@ class BotPageBehaviorTest {
         assertTrue(description, description.contains("status-WORKING"))
         assertTrue(description, description.contains("needsYou"))
         assertTrue(description, description.contains("連不上${long.host.name}"))
-        assertTrue(description, description.contains("最後更新 10:32"))
+        assertTrue(description, description.contains("最後更新 12/9 10:32"))
         page.bind(bot, long.copy(link = HostLink.NeedsPairing(PairingLoss.EXPIRED)))
         val spoken = page.contentDescription.toString()
         assertTrue(spoken, spoken.endsWith("配對已過期，需要重新配對"))

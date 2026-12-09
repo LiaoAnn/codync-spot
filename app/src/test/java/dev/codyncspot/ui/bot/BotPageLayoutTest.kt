@@ -126,6 +126,28 @@ class BotPageLayoutTest {
     }
 
     @Test
+    fun aContentBottomBelowTheIndicatorLineNeverSqueezesTheLastRow() {
+        for (bottom in listOf(470f, 480f, 600f)) {
+            val page = page(longBot, longHost.copy(link = HostLink.Offline))
+            page.setRoundViewport(240f, 240f, 240f, bottom)
+            measure(page)
+            assertFits(page, "bottom $bottom")
+            // "最後更新 M/d HH:mm" still reads in full on one line.
+            assertEquals("bottom $bottom", 1, page.noteView.layout.lineCount)
+            assertEquals("bottom $bottom", 0, page.noteView.layout.getEllipsisCount(0))
+            assertTrue("bottom $bottom: lowest row at ${page.noteView.bottom}", page.noteView.bottom <= 450)
+        }
+    }
+
+    @Test
+    fun aPageWithoutAnExactSizeTakesTheCircle() {
+        val page = page(SpotFixtures.mineBots[0], mine)
+        page.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        assertEquals(480, page.measuredWidth)
+        assertEquals(480, page.measuredHeight)
+    }
+
+    @Test
     fun theSameViewportAsksForNoNewLayout() {
         val page = page(SpotFixtures.mineBots[0], mine)
         page.setRoundViewport(240f, 240f, 240f, 450f)

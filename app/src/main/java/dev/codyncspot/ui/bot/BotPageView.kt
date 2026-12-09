@@ -83,7 +83,6 @@ class BotPageView(
         )
         val old = link == HostLink.Offline
         avatar.view.alpha = if (old) OLD_ALPHA else 1f
-        dot.view.alpha = if (old) OLD_ALPHA else 1f
         nameView.setTextColor(context.getColor(if (old) R.color.spot_text_disabled else R.color.spot_text))
         contentDescription =
             listOfNotNull(
@@ -125,12 +124,11 @@ class BotPageView(
         widthMeasureSpec: Int,
         heightMeasureSpec: Int,
     ) {
-        setMeasuredDimension(
-            getDefaultSize(suggestedMinimumWidth, widthMeasureSpec),
-            getDefaultSize(suggestedMinimumHeight, heightMeasureSpec),
-        )
+        // The page is the whole frame (normally match_parent); unsized, it takes the circle's square.
+        val frame = (2 * viewport.radius).toInt()
+        setMeasuredDimension(resolveSize(frame, widthMeasureSpec), resolveSize(frame, heightMeasureSpec))
         placed.clear()
-        var bottom = viewport.contentBottom
+        var bottom = viewport.lowestRowBottom
         for (row in listOf(noteView, hostView)) {
             if (row.visibility != GONE) bottom = placeText(row, bottom) - ROW_GAP_PX
         }
@@ -254,7 +252,7 @@ class BotPageView(
         const val ROW_GAP_PX = 2f
         const val DOT_GAP_PX = 8
 
-        /** Old data (host unreachable) is dimmed, still readable. */
+        /** Old data (host unreachable) is dimmed, still readable; the dot keeps its colour (3:1 contrast). */
         const val OLD_ALPHA = 0.5f
         const val FIT_PASSES = 3
         const val SEPARATOR = "，"

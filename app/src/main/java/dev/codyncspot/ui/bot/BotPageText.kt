@@ -8,7 +8,6 @@ import dev.codyncspot.model.HostSnapshot
 import dev.codyncspot.model.PairingLoss
 import dev.codyncspot.model.UpdateSide
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -24,7 +23,8 @@ internal class BotPageText(
     private val context: Context,
     private val clock: Clock,
 ) {
-    var timeZone: TimeZone = TimeZone.getDefault()
+    /** Tests pin a zone; otherwise the device's zone when the text is made. */
+    var timeZone: TimeZone? = null
 
     fun lines(host: HostSnapshot): HostLines {
         val name = host.host.name
@@ -50,22 +50,15 @@ internal class BotPageText(
             PairingLoss.IDENTITY_CHANGED -> R.string.bot_page_pairing_identity
         }
 
-    /** "最後更新 HH:mm" today, with the date (M/d) when it was another day; never made up when unknown. */
+    /**
+     * "最後更新 M/d HH:mm": always with the date, so the note stays true however long the host stays away without a
+     * new snapshot; never made up when unknown, never later than now (a host clock ahead of the Spot's).
+     */
     private fun lastSeen(host: HostSnapshot): String {
-        val seen = host.lastSeenMillis ?: return context.getString(R.string.bot_page_never_seen)
-        val sameDay = day(seen) == day(clock.nowMillis())
-        val format = SimpleDateFormat(if (sameDay) "HH:mm" else "M/d HH:mm", Locale.TAIWAN)
-        format.timeZone = timeZone
+        val seen = host.lastSeenMillis?.coerceAtMost(clock.nowMillis())
+            ?: return context.getString(R.string.bot_page_never_seen)
+        val format = SimpleDateFormat("M/d HH:mm", Locale.TAIWAN)
+        format.timeZone = timeZone ?: TimeZone.getDefault()
         return context.getString(R.string.bot_page_last_seen, format.format(Date(seen)))
-    }
-
-    private fun day(millis: Long): Int {
-        val calendar = Calendar.getInstance(timeZone)
-        calendar.timeInMillis = millis
-        return calendar.get(Calendar.YEAR) * DAYS_PER_YEAR_KEY + calendar.get(Calendar.DAY_OF_YEAR)
-    }
-
-    private companion object {
-        const val DAYS_PER_YEAR_KEY = 1000
     }
 }
