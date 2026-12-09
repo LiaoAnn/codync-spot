@@ -42,6 +42,11 @@ android {
             all {
                 it.systemProperty("roundshots.dir", rootProject.file("screenshots/round").absolutePath)
                 it.maxHeapSize = "1g"
+                // Robolectric downloads its Android jars (android-all) into maven.repo.local, by default
+                // ~/.m2, which a fresh container doesn't keep. Keep them in the shared Gradle cache.
+                System.getenv("GRADLE_USER_HOME")?.let { home ->
+                    it.systemProperty("maven.repo.local", "$home/robolectric-m2")
+                }
             }
         }
     }
