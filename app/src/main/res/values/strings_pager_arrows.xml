@@ -1,0 +1,5 @@
+<resources>
+    <string name="pager_has_previous">還有上一頁</string>
+    <string name="pager_has_next">還有下一頁</string>
+    <string name="pager_has_both">還有上一頁、下一頁</string>
+</resources>
