@@ -5,7 +5,6 @@ import dev.codyncspot.fake.FakeSpotRepository
 import dev.codyncspot.fake.SpotFixtures
 import dev.codyncspot.model.PairingState
 import dev.codyncspot.model.SpotState
-import dev.codyncspot.ui.overview.OverviewPageView
 import dev.codyncspot.ui.shell.idleNow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,9 +16,11 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], application = IntegrationTestApp::class, qualifiers = "w480dp-h480dp-round-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ActivityIntegrationTest {
     private val app = RuntimeEnvironment.getApplication() as IntegrationTestApp
 
@@ -52,12 +53,18 @@ class ActivityIntegrationTest {
         app.providedRepository = repository
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
         val screen = activity.get().screen
-        val page = screen.overviewPager.getChildAt(0) as OverviewPageView
-        page.onHostLongPressed(SpotFixtures.mine.id)
+        activity.visible()
+        dev.codyncspot.ui.shell.idle(60)
+        screen.requestSelector()
+        assertTrue("selector opened", screen.selectorOpen)
+        screen.selector.onForgetRequested(SpotFixtures.mine.id)
+        assertTrue("forget visible", screen.overlay.screen is dev.codyncspot.ui.shell.ShellScreen.Forget)
         assertFalse(repository.calls.any { it.startsWith("forget") })
         screen.overlay.primary.performClick()
         assertEquals("forget:${SpotFixtures.mine.id.computerId}", repository.calls.last())
         screen.openBot(SpotFixtures.mineBots.first().key)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
         assertTrue(screen.botPager.visibility == android.view.View.VISIBLE)
         activity.get().onBackPressed()
         assertTrue(screen.overviewPager.visibility == android.view.View.VISIBLE)

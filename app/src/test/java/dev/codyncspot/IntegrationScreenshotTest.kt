@@ -155,15 +155,21 @@ class IntegrationScreenshotTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
         val screen = activity.get().screen
         val overview = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
-        assertEquals(1, (overview.cells.first().avatarView as BotAvatarView).resolvedMemberCount)
+        val slot = screen.selection.projection.pages[0].slots.indexOfFirst { it?.key == group.key }
+        val groupAvatar = overview.cells[slot].avatarView as BotAvatarView
+        assertEquals(1, groupAvatar.resolvedMemberCount)
         screen.openBot(group.key)
-        val botPage = screen.botPager.pageAt(0)!!.view as BotPageView
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
+        val botPage = screen.botPager.pageAt(screen.botPager.currentIndex)!!.view as BotPageView
         assertEquals(1, (botPage.avatar.view as BotAvatarView).resolvedMemberCount)
         // Group summary is unchanged; only its member vanished. The same id on another host must not fill it.
         repository.emit(state.copy(hosts = listOf(SpotFixtures.host(one, listOf(group)), state.hosts[1])))
         idleNow()
         assertEquals(0, (botPage.avatar.view as BotAvatarView).resolvedMemberCount)
         screen.handleBack()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+            .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
         val updated = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
         assertEquals(0, (updated.cells.first().avatarView as BotAvatarView).resolvedMemberCount)
         activity.pause().stop().destroy()

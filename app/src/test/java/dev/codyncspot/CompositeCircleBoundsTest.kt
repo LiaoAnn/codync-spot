@@ -7,7 +7,6 @@ import dev.codyncspot.fake.SpotFixtures
 import dev.codyncspot.model.PairFailure
 import dev.codyncspot.model.PairingState
 import dev.codyncspot.model.SpotState
-import dev.codyncspot.ui.shell.ShellOverviewPage
 import dev.codyncspot.ui.shell.ShellRoute
 import dev.codyncspot.ui.shell.ShellScreen
 import dev.codyncspot.ui.shell.SpotScreenView
@@ -35,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
  * Deliberately not audited: neighbouring pages a SwipePager keeps beside the settled one (they are outside the
  * viewport except during a swipe, a transition the user drives), and the pages and indicator an opaque full screen
  * covers. Characters are audited in the pose of the fixed test clock (still screens; their motion is a ±1 px bob).
- * The mixed overview and host selector are not reachable from the shell until #51 wires them in.
+ * Includes #51 mixed All/Single scopes and the open selector in the same production composition.
  * A production defect found here is not fixed in this test: file an issue and list the exact failure line below
  * with its link, so new, changed and resolved failures all fail the test.
  */
@@ -53,7 +52,7 @@ class CompositeCircleBoundsTest {
         forEachScale { scale ->
             for ((name, state) in pagedStates()) {
                 composed(scale, state) { screen ->
-                    for (index in state.overviewPages().indices) {
+                    for (index in screen.selection.projection.pages.indices) {
                         screen.showOverviewPage(index)
                         assertEquals("$name overview $index shown", index, settledIndex(screen, botMode = false))
                         offsets("overview/$name/$index/$scale", screen)
@@ -63,14 +62,17 @@ class CompositeCircleBoundsTest {
                         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
                             .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
                         assertEquals("$name ${bot.key.botId} shown", ShellRoute.Bot(bot.key), screen.route)
-                        assertEquals(state.indexOfBot(bot.key), settledIndex(screen, botMode = true))
+                        assertEquals(
+                            screen.selection.bots.indexOfFirst { it.key == bot.key },
+                            settledIndex(screen, botMode = true),
+                        )
                         offsets("bot/$name/${bot.key.botId}/$scale", screen)
                     }
                     assertTrue(screen.handleBack() || state.botsInOrder().isEmpty())
                     org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
                         .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
-                    val overview = screen.overviewPager.let { it.pageAt(it.currentIndex) as ShellOverviewPage }
-                    overview.onHostLongPressed(state.hosts.first().host.id) // The app's 3 s hold, without waiting.
+                    screen.requestSelector()
+                    screen.selector.onForgetRequested(state.hosts.first().host.id)
                     assertTrue("$name forget confirmation shown", screen.overlay.screen is ShellScreen.Forget)
                     offsets("forget/$name/$scale", screen)
                 }
@@ -104,10 +106,54 @@ class CompositeCircleBoundsTest {
             assertEquals("composed screen fills the window from its origin", listOf(0, 0), location.toList())
             assertEquals("composed screen is the 480 px frame", 480 to 480, screen.width to screen.height)
             assertEquals("font scale reaches the activity", scale, screen.resources.configuration.fontScale)
+            if (screen.overlay.screen == null) selectScope(screen, dev.codyncspot.model.HostFilter.All)
             block(screen)
         } finally {
             activity.pause().stop().destroy()
         }
+    }
+
+    private fun selectScope(screen: SpotScreenView, filter: dev.codyncspot.model.HostFilter) {
+        screen.requestSelector()
+        assertTrue(screen.selectorOpen)
+        screen.selector.onSelected(filter)
+        idleNow()
+    }
+
+    @Test fun mixedAllSingleAndOpenSelectorFitTheActualComposition() {
+        forEachScale { scale ->
+            val extra = (1..2).map { index ->
+                SpotFixtures.host(
+                    SpotFixtures.mine.copy(
+                        id = dev.codyncspot.model.HostId("selector-extra-" + index),
+                        name = "更多測試電腦 " + index,
+                    ),
+                    emptyList(),
+                )
+            }
+            val state = SpotFixtures.twoHosts.copy(hosts = SpotFixtures.twoHosts.hosts + extra)
+            composed(scale, state) { screen ->
+                offsets("all/$scale", screen)
+                for (host in state.hosts) {
+                    selectScope(screen, dev.codyncspot.model.HostFilter.Single(host.host.id))
+                    offsets("single/" + host.host.id.computerId + "/" + scale, screen)
+                }
+                selectScope(screen, dev.codyncspot.model.HostFilter.All)
+                screen.requestSelector()
+                idleNow()
+                offsets("selector/top/" + scale, screen)
+                repeat(2) {
+                    screen.selector.view.performAccessibilityAction(
+                        android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
+                        null,
+                    )
+                    idleNow()
+                }
+                offsets("selector/bottom/" + scale, screen)
+            }
+        }
+        assertKinds("all", "single", "selector")
+        finish()
     }
 
     private fun settledIndex(screen: SpotScreenView, botMode: Boolean): Int? {
@@ -128,7 +174,7 @@ class CompositeCircleBoundsTest {
         screen.measure(spec, spec)
         screen.layout(0, 0, 480, 480)
         assertEquals("$name burn-in committed", dx to dy, screen.committedOffset)
-        val covered = screen.overlay.screen != null
+        val covered = screen.overlay.screen != null || screen.selectorOpen
         val ink = CircleContentCheck.inspect(
             screen,
             skip = { view ->
@@ -147,6 +193,7 @@ class CompositeCircleBoundsTest {
             },
         )
         assertTrue("$name inspected no important content", ink.isNotEmpty())
+        if (screen.selectorOpen) assertTrue(ink.any { "HostSelectorView" in it.label })
         if (!covered) {
             // The indicator alone must not satisfy the audit: the settled page's own content has to be inspected.
             val pager = if (screen.botPager.visibility == View.VISIBLE) screen.botPager else screen.overviewPager

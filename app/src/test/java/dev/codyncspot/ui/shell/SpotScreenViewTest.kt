@@ -78,12 +78,13 @@ class SpotScreenViewTest {
         t.up(x + committedOffset.first, y + committedOffset.second, 50)
     }
 
-    private fun SpotScreenView.longPressHost() {
+    private fun SpotScreenView.longPressHost(host: HostId = mine.id) {
         idle(FRAME_SETTLE_MS)
-        val t = Touch(this)
-        t.down(240f, 80f)
-        t.hold(3_000)
-        t.up(240f, 80f, 0)
+        requestSelector()
+        assertTrue("selector opened", selectorOpen)
+        selector.onForgetRequested(host)
+        assertTrue("forget visible", overlay.screen is ShellScreen.Forget)
+        idle(FRAME_SETTLE_MS)
     }
 
     private fun livePages(view: SpotScreenView) = view.overviewPager.livePages + view.botPager.livePages
@@ -95,12 +96,12 @@ class SpotScreenViewTest {
         view.showOverviewPage(1)
         idle(FRAME_SETTLE_MS)
         view.tapBot(page = 1, cell = 0)
-        assertEquals(ShellRoute.Bot(key("m-notes")), view.route)
+        assertEquals(ShellRoute.Bot(key("m-review")), view.route)
         assertEquals(View.VISIBLE, view.botPager.visibility)
         assertEquals("5/7", view.indicator.label)
         idle(FRAME_SETTLE_MS)
         Touch(view).swipe(240f, 100f, 240f, 320f, durationMs = 200)
-        assertEquals(ShellRoute.Overview(1, mine.id, 1), view.route)
+        assertEquals(1, (view.route as ShellRoute.Overview).pageIndex)
         assertEquals(1, view.overviewPager.currentIndex)
     }
 
@@ -108,37 +109,37 @@ class SpotScreenViewTest {
         val view = shown()
         view.tapBot(page = 0, cell = 0)
         idle(FRAME_SETTLE_MS)
-        repeat(5) {
+        repeat(3) {
             Touch(view).swipe(400f, 240f, 100f, 240f, durationMs = 300)
             idle(300)
         }
         assertEquals(ShellRoute.Bot(key("w-review")), view.route)
-        assertEquals("work bot page shows its own host", work.id, view.botPage(5).host?.host?.id)
+        assertEquals("work bot page shows its own host", work.id, view.botPage(3).host?.host?.id)
         assertTrue(view.handleBack())
-        assertEquals(ShellRoute.Overview(2, work.id, 0), view.route)
+        assertEquals(0, (view.route as ShellRoute.Overview).pageIndex)
         idle(250)
         assertFalse(view.handleBack())
     }
 
     @Test fun listChangesKeepTheSameBotAndRemovedBotGoesToANeighbour() {
         val view = shown()
-        view.tapBot(0, 2)
+        view.openBot(key("m-review"))
         assertEquals(ShellRoute.Bot(key("m-review")), view.route)
         val pinned = SpotFixtures.bot(mine, "m-new", "新來的", pinned = true)
         view.bind(SpotState(listOf(host(mine, listOf(pinned) + mineBots), host(work, workBots)), PairingState.Idle))
         assertEquals(ShellRoute.Bot(key("m-review")), view.route)
-        assertEquals(3, view.botPager.currentIndex)
-        assertEquals("4/8", view.indicator.label)
+        assertEquals(4, view.botPager.currentIndex)
+        assertEquals("5/7", view.indicator.label)
         view.bind(
             SpotState(
                 listOf(host(mine, mineBots.filterNot { it.key == key("m-review") }), host(work, workBots)),
                 PairingState.Idle,
             ),
         )
-        assertEquals(ShellRoute.Bot(key("m-ops")), view.route)
+        assertEquals(ShellRoute.Bot(key("m-notes")), view.route)
         view.bind(SpotState(listOf(host(mine, emptyList()), host(work, workBots)), PairingState.Idle))
-        assertEquals(ShellRoute.Overview(0, mine.id, 0), view.route)
-        assertEquals(View.GONE, view.botPager.visibility)
+        assertEquals(ShellRoute.Bot(key("w-ci")), view.route)
+        assertEquals(View.VISIBLE, view.botPager.visibility)
     }
 
     @Test fun aRosterUpdateMidDragNeitherSnapsBackNorCutsTheSettle() {
@@ -156,7 +157,7 @@ class SpotScreenViewTest {
         assertFalse("settle keeps running", view.overviewPager.isIdle)
         idle(300)
         assertEquals(1, view.overviewPager.currentIndex)
-        assertEquals(ShellRoute.Overview(1, mine.id, 1), view.route)
+        assertEquals(1, (view.route as ShellRoute.Overview).pageIndex)
     }
 
     @Test fun aRosterShiftMidDragKeepsTheSameBotUnderTheFinger() {
@@ -167,11 +168,11 @@ class SpotScreenViewTest {
         t.swipe(400f, 240f, 200f, 240f, durationMs = 300, release = false)
         val pinned = SpotFixtures.bot(mine, "m-new", "新來的", pinned = true)
         view.bind(SpotState(listOf(host(mine, listOf(pinned) + mineBots), host(work, workBots)), PairingState.Idle))
-        assertEquals(3 * 480 + 200, view.botPager.scrollX)
+        assertEquals(4 * 480 + 200, view.botPager.scrollX)
         t.move(190f, 240f)
         t.up(190f, 240f)
         idle(300)
-        assertEquals(ShellRoute.Bot(key("m-ops")), view.route)
+        assertEquals(ShellRoute.Bot(key("m-notes")), view.route)
     }
 
     @Test fun routeSwitchMidDragDropsTheGesture() {
@@ -184,8 +185,8 @@ class SpotScreenViewTest {
         t.move(100f, 240f)
         t.up(100f, 240f)
         idle(300)
-        assertEquals(ShellRoute.Overview(2, work.id, 0), view.route)
-        assertEquals(0, view.botPager.childCount)
+        assertEquals(ShellRoute.Bot(key("m-review")), view.route)
+        assertEquals(3, view.botPager.currentIndex)
     }
 
     @Test fun aFullScreenOpeningMidDragEndsTheDrag() {
@@ -198,7 +199,7 @@ class SpotScreenViewTest {
         t.up(50f, 240f)
         idle(300)
         assertEquals(0, view.overviewPager.currentIndex)
-        assertEquals(ShellRoute.Overview(0, mine.id, 0), view.route)
+        assertEquals(0, (view.route as ShellRoute.Overview).pageIndex)
     }
 
     @Test fun aFullScreenOpeningMidSwipeDownKeepsTheBotPage() {
@@ -283,22 +284,23 @@ class SpotScreenViewTest {
 
     @Test fun longPressOpensForgetConfirmationAndCancelChangesNothing() {
         val view = shown()
-        view.showOverviewPage(2)
+        view.showOverviewPage(1)
         idle(FRAME_SETTLE_MS)
-        view.longPressHost()
+        view.longPressHost(work.id)
         assertEquals(ShellScreen.Forget(work), view.overlay.screen)
         assertTrue(livePages(view).none { (it as RecordingPage).active })
         view.overlay.secondary.performClick()
         assertNull(view.overlay.screen)
         assertTrue(forgotten.isEmpty())
-        assertEquals(2, view.overviewPager.currentIndex)
-        assertTrue(view.overviewPage(2).active)
+        assertEquals(1, view.overviewPager.currentIndex)
+        assertTrue(view.overviewPage(1).active)
     }
 
     @Test fun confirmingForgetCallsBackOnceAndGoesToTheFirstOverviewPage() {
         val view = shown()
-        view.showOverviewPage(2)
-        view.longPressHost()
+        view.requestSelector()
+        view.selector.onSelected(dev.codyncspot.model.HostFilter.Single(work.id))
+        view.longPressHost(work.id)
         view.overlay.primary.performClick()
         assertEquals(listOf(work.id), forgotten)
         assertEquals(0, (view.route as ShellRoute.Overview).pageIndex)
@@ -309,8 +311,8 @@ class SpotScreenViewTest {
 
     @Test fun forgetConfirmationClosesWhenItsHostDisappears() {
         val view = shown()
-        view.showOverviewPage(2)
-        view.longPressHost()
+        view.showOverviewPage(1)
+        view.longPressHost(work.id)
         view.bind(SpotState(listOf(host(mine, mineBots)), PairingState.Idle))
         assertNull(view.overlay.screen)
         assertTrue(forgotten.isEmpty())
@@ -319,8 +321,8 @@ class SpotScreenViewTest {
     @Test fun hostAccessibilityActionOpensTheConfirmationNotTheForget() {
         val view = shown()
         val page = view.overviewPage(0)
-        assertEquals("忘記這台電腦", page.hostActionLabel)
-        page.hostAction!!.invoke()
+        assertNull(page.hostActionLabel)
+        view.longPressHost(mine.id)
         assertEquals(ShellScreen.Forget(mine), view.overlay.screen)
         assertTrue(forgotten.isEmpty())
         assertTrue(view.handleBack())
@@ -617,7 +619,7 @@ class SpotScreenViewTest {
         Touch(view).swipe(400f, 240f, 100f, 240f, durationMs = 300)
         idle(300)
         // A page asking for layout after a frame is laid out again before the next draw.
-        view.overviewPage(2).requestLayout()
+        view.overviewPage(1).requestLayout()
         view.invalidate()
         idle(FRAME_SETTLE_MS)
         assertTrue("frames were drawn: $preDraws", preDraws > 3)
@@ -641,8 +643,12 @@ class SpotScreenViewTest {
         val twin = SpotFixtures.bot(work, "m-lead", "同 id", position = -1)
         val state = SpotState(listOf(host(mine, mineBots), host(work, workBots + twin)), PairingState.Idle)
         val view = shown(state)
-        view.showOverviewPage(2)
-        view.tapBot(2, 0)
+        view.showOverviewPage(1)
+        val target = BotKey(work.id, "m-lead")
+        val index = view.selection.projection.pages.indexOfFirst { p -> p.slots.any { it?.key == target } }
+        view.showOverviewPage(index)
+        val cell = view.selection.projection.pages[index].slots.indexOfFirst { it?.key == target }
+        view.tapBot(index, cell)
         assertEquals(ShellRoute.Bot(BotKey(work.id, "m-lead")), view.route)
     }
 
