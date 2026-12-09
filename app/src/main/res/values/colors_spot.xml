@@ -7,8 +7,8 @@
 <resources>
     <color name="spot_background">#FF0A0A0A</color>
     <color name="spot_text">#FFF2F2F2</color>
-    <!-- Secondary text: 8.1:1 on the background (WCAG AA body text). -->
-    <color name="spot_text_secondary">#FFA6A6A6</color>
+    <!-- Secondary text: 10.3:1 on the background (WCAG AA body text); a little lighter in design 2c (#68). -->
+    <color name="spot_text_secondary">#FFBBBBBB</color>
     <!-- Disabled or old data: 4.6:1 on the background, still readable. -->
     <color name="spot_text_disabled">#FF7A7A7A</color>
 

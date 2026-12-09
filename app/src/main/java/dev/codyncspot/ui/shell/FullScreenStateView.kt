@@ -5,10 +5,8 @@ package dev.codyncspot.ui.shell
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -26,6 +24,7 @@ import dev.codyncspot.model.HostRef
 import dev.codyncspot.model.PairFailure
 import dev.codyncspot.model.PairingState
 import dev.codyncspot.ui.avatar.BotAvatarView
+import dev.codyncspot.ui.common.SpotType
 
 /** What a full screen shows over (or instead of) the pages. */
 internal sealed interface ShellScreen {
@@ -61,9 +60,9 @@ internal class FullScreenStateView(
         private set
 
     internal val avatar = BotAvatarView(context, clock)
-    internal val title = text(TITLE_SP, R.color.spot_text, bold = true, maxLines = TITLE_LINES)
-    internal val code = text(CODE_SP, R.color.spot_text, bold = true, maxLines = 1)
-    internal val message = text(BODY_SP, R.color.spot_text_secondary, bold = false, maxLines = MESSAGE_LINES)
+    internal val title = text(SpotType.Role.TITLE, R.color.spot_text, maxLines = TITLE_LINES)
+    internal val code = text(SpotType.Role.CODE, R.color.spot_text, maxLines = 1)
+    internal val message = text(SpotType.Role.BODY, R.color.spot_text_secondary, maxLines = MESSAGE_LINES)
     internal val primary = button(filled = true)
     internal val secondary = button(filled = false)
     private val buttons =
@@ -78,7 +77,7 @@ internal class FullScreenStateView(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         avatar.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         avatar.setSizePx((AVATAR_DP * resources.displayMetrics.density).toInt())
-        code.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+        code.fontFeatureSettings = "tnum" // The face's digits at one width, so the 3 + 3 groups line up.
         title.isAccessibilityHeading = true
         val gap = (BUTTON_GAP_DP * resources.displayMetrics.density).toInt()
         buttons.addView(secondary, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = gap })
@@ -195,7 +194,7 @@ internal class FullScreenStateView(
     ) {
         title.text = titleText
         title.contentDescription = null
-        code.text = codeText
+        code.text = codeText?.let { SpotType.lineBoxed(it, code, SpotType.Role.CODE) }
         code.contentDescription = null
         code.visibility = if (codeText == null) GONE else VISIBLE
         message.text = messageText
@@ -223,27 +222,24 @@ internal class FullScreenStateView(
     }
 
     private fun text(
-        sp: Float,
+        role: SpotType.Role,
         color: Int,
-        bold: Boolean,
         maxLines: Int,
     ) = TextView(context).apply {
         setTextColor(context.getColor(color))
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
         gravity = Gravity.CENTER
         textAlignment = TEXT_ALIGNMENT_CENTER
         this.maxLines = maxLines
         ellipsize = TextUtils.TruncateAt.END
-        if (bold) typeface = Typeface.DEFAULT_BOLD
+        SpotType.apply(this, role)
     }
 
     private fun button(filled: Boolean) =
         ShellButton(context).apply {
             val density = resources.displayMetrics.density
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, BUTTON_SP)
-            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             maxLines = 1
+            SpotType.apply(this, SpotType.Role.BODY)
             minHeight = (MIN_TOUCH_DP * density).toInt()
             minWidth = (BUTTON_MIN_WIDTH_DP * density).toInt()
             val pad = (BUTTON_PAD_DP * density).toInt()
@@ -264,10 +260,6 @@ internal class FullScreenStateView(
 
     private companion object {
         const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
-        const val TITLE_SP = 28f
-        const val CODE_SP = 80f
-        const val BODY_SP = 22f
-        const val BUTTON_SP = 22f
         const val TITLE_LINES = 3
         const val MESSAGE_LINES = 4
         const val AVATAR_DP = 112f
