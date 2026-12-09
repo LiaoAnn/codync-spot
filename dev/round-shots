@@ -4,10 +4,11 @@
 # Writes screenshots/round/<name>.png in this worktree: open each PNG and look.
 # JVM only (Robolectric, API 30, round, mdpi): no emulator, no Spot. It can't show the system bars
 # (immersive mode), animations or speed: those need the owner's check on the real Spot.
-# Tests: app/src/test/java/dev/codyncspot/RoundScreenshotTest.kt (one test per screen or state).
+# Tests: every class named *ScreenshotTest under app/src/test/java/dev/codyncspot/ (RoundScreenshotTest.kt
+# for the app as a whole; each screen's own, e.g. ui/overview/OverviewScreenshotTest.kt), one test per state.
 source "$(dirname "$0")/_common.sh"
 in_container "$@"
 rm -rf "$ROOT/screenshots/round"
-"$ROOT/gradlew" -p "$ROOT" --console=plain :app:testDebugUnitTest --tests 'dev.codyncspot.RoundScreenshotTest' --rerun "$@"
+"$ROOT/gradlew" -p "$ROOT" --console=plain :app:testDebugUnitTest --tests 'dev.codyncspot.*ScreenshotTest' --rerun "$@"
 echo "[dev] round screenshots (paths relative to the worktree root):"
 (cd "$ROOT" && ls -1 screenshots/round/*.png)

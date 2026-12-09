@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -40,6 +41,13 @@ android {
         // release: unsigned here; CI signs it in the GitHub environment "spot-release".
     }
 
+    sourceSets {
+        getByName("main") {
+            // Upstream Codync's LICENSE and NOTICE (third_party/codync/) ship in the APK as assets/codync/.
+            assets.srcDir(rootProject.file("third_party"))
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -69,6 +77,15 @@ android {
 }
 
 dependencies {
+    // Approved by the owner (#11, #12); versions as upstream Codync v2.58.3 apps/android. Add new ones only via #12.
+    implementation(libs.coroutines.core)
+    implementation(libs.coroutines.android)
+    implementation(libs.serialization.json)
+    implementation(libs.okhttp)
+    implementation(libs.bouncycastle)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(libs.coroutines.test)
+    testImplementation(libs.mockwebserver)
 }
