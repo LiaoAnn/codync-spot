@@ -7,7 +7,7 @@ import android.graphics.Path
 import kotlin.math.abs
 import kotlin.math.min
 
-/** Original decorative chevrons. Bounds including stroke at 480px: x12..30 / 450..468, y219..261. */
+/** Clickable pager hints. Bounds including stroke at 480px: x20..38 / 442..460, y219..261. */
 internal class PagerArrows {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -53,7 +53,7 @@ internal class PagerArrows {
     }
 
     private companion object {
-        const val EDGE_PX = 12f
+        const val EDGE_PX = 20f
         const val WIDTH_PX = 18f
         const val HEIGHT_PX = 42f
         const val STROKE_PX = 5f

@@ -6,8 +6,10 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.VelocityTracker
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -58,6 +60,12 @@ class SwipePager(
     val isIdle: Boolean get() = mode == Mode.NONE && settle == null
 
     private val arrows = PagerArrows()
+    private var chrome: View? = null
+    private var chromeShift = 0
+    internal var navigationEnabled = true
+    private var arrowGesture = false
+    private var arrowDirection = 0
+    private var cancelingChild = false
     private val pages = LinkedHashMap<Int, ShellPage>()
     private var viewport = RoundViewport.DEFAULT
     private var shown = false
@@ -140,6 +148,7 @@ class SwipePager(
         this.shown = shown
         if (!shown) {
             finishSettle()
+            cancelChildTouch()
             abortGesture()
         }
         updateActive()
@@ -154,6 +163,9 @@ class SwipePager(
             removeView(it.view)
         }
         pages.clear()
+        shiftChrome(-chromeShift)
+        chrome?.let { removeView(it) }
+        chrome = null
     }
 
     internal fun setViewport(viewport: RoundViewport) {
@@ -184,6 +196,7 @@ class SwipePager(
                 continue
             }
             val page = spare.removeFirstOrNull() ?: adapter!!.create(context)
+            page.fixedChrome?.let { if (it.parent === page.view) (page.view as ViewGroup).removeView(it) }
             viewport.applyTo(page)
             adapter!!.bind(page, index)
             pages[index] = page
@@ -192,6 +205,14 @@ class SwipePager(
     }
 
     private fun updateActive() {
+        val next = pages[currentIndex]?.fixedChrome
+        if (chrome !== next) {
+            shiftChrome(-chromeShift)
+            chrome?.let { removeView(it) }
+            chrome = next
+            next?.let { addView(it) }
+        }
+        chrome?.bringToFront()
         invalidate()
         pages.forEach { (index, page) -> if (!(shown && index == currentIndex)) page.setActive(false) }
         if (shown) pages[currentIndex]?.setActive(true)
@@ -217,8 +238,20 @@ class SwipePager(
         b: Int,
     ) {
         val w = r - l
+        shiftChrome(-chromeShift)
         pages.forEach { (index, page) -> page.view.layout(index * w, 0, index * w + w, b - t) }
         if (changed && settle == null && mode != Mode.HORIZONTAL) scrollTo(currentIndex * w, 0)
+        shiftChrome(scrollX - chromeShift)
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        shiftChrome(l - oldl)
+    }
+
+    private fun shiftChrome(delta: Int) {
+        chrome?.offsetLeftAndRight(delta)
+        chromeShift += delta
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -228,6 +261,11 @@ class SwipePager(
 
     /** Sees every event, also when a page disallowed intercepting: the gesture's end always clears its state. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            arrowGesture = count > 1 && arrowHit(event.x, event.y) != 0 && isIdle
+            arrowDirection = arrowHit(event.x, event.y)
+        }
+        if (arrowGesture) return handleArrow(event)
         val handled = super.dispatchTouchEvent(event)
         val end = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
         if (end && touching) {
@@ -238,7 +276,31 @@ class SwipePager(
         return handled
     }
 
+    private fun handleArrow(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP && mode == Mode.NONE) {
+            val direction = arrowDirection
+            val target = currentIndex + direction
+            val tap = hypot(event.x - downX, event.y - downY) <= slop &&
+                arrowHit(event.x, event.y) == direction
+            touching = false
+            endTracking()
+            arrowGesture = false
+            if (tap && target in 0 until count) {
+                settleTo(target, userChange = true)
+            } else {
+                notifyIfIdle()
+            }
+            return true
+        }
+        onTouchEvent(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            arrowGesture = false
+        }
+        return true
+    }
+
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        if (cancelingChild) return false
         track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -263,6 +325,7 @@ class SwipePager(
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (cancelingChild) return true
         if (event.actionMasked != MotionEvent.ACTION_DOWN) track(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -287,6 +350,15 @@ class SwipePager(
             }
         }
         return true
+    }
+
+    private fun arrowHit(x: Float, y: Float): Int {
+        if (abs(y - height / 2f) > ARROW_TARGET / 2) return 0
+        return when {
+            x >= ARROW_EDGE && x <= ARROW_EDGE + ARROW_TARGET -> -1
+            x >= width - ARROW_EDGE - ARROW_TARGET && x <= width - ARROW_EDGE -> 1
+            else -> 0
+        }
     }
 
     private fun startGesture(event: MotionEvent) {
@@ -416,7 +488,20 @@ class SwipePager(
         settle = null
     }
 
-    /** Springs back and ignores the rest of a gesture in progress (until the next finger down). */
+    /** Cancels a child target without letting the synthetic event replace the pager's own tracking. */
+    private fun cancelChildTouch() {
+        val now = SystemClock.uptimeMillis()
+        val cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, downX, downY, 0)
+        cancelingChild = true
+        try {
+            super.dispatchTouchEvent(cancel)
+        } finally {
+            cancelingChild = false
+            cancel.recycle()
+        }
+        arrowGesture = false
+    }
+
     private fun abortGesture() {
         if (mode == Mode.HORIZONTAL) scrollTo(currentIndex * pageWidth, 0)
         endTracking()
@@ -469,7 +554,9 @@ class SwipePager(
     override fun performAccessibilityAction(
         action: Int,
         arguments: Bundle?,
-    ): Boolean {
+    ): Boolean = navigationEnabled && navigateAccessibility(action, arguments)
+
+    private fun navigateAccessibility(action: Int, arguments: Bundle?): Boolean {
         val target =
             when (action) {
                 AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> currentIndex + 1
@@ -493,6 +580,8 @@ class SwipePager(
     }
 
     private companion object {
+        const val ARROW_EDGE = 8f
+        const val ARROW_TARGET = 64f
         const val SIZE_FALLBACK = 480
         const val PAGE_FRACTION = 3
         const val DOWN_FRACTION = 4

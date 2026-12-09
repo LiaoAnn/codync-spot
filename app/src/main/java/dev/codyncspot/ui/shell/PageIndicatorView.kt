@@ -10,7 +10,8 @@ import kotlin.math.ceil
 
 /**
  * The page indicator under the pages. Overview: a row of dots up to [MAX_DOTS] pages (the current one bigger and
- * filled, the others rings: never colour alone), then "3/12". Single-bot pages: always "3/7". Nothing for one page.
+ * filled, the others rings: never colour alone), then "3/12". Single-bot pages use the same
+ * bounded dots and numeric fallback. Nothing for one page.
  * It measures exactly its dots or its whole text box (font metrics, so it grows with the font scale); the shell places
  * it inside the circle and tells the pages where their content must end.
  */

@@ -96,6 +96,10 @@ class IntegrationScreenshotTest {
             val screen = activity.get().screen
             for (botMode in listOf(false, true)) {
                 if (botMode) screen.openBot(long.bots.first().key)
+                if (botMode) {
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                        .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
+                }
                 if (botMode) screen.indicator.setPages(1000, 999, numbersOnly = true)
                 for (offset in offsets) checkPageOffset(screen, botMode, font, offset)
             }
@@ -117,6 +121,10 @@ class IntegrationScreenshotTest {
             val activity = Robolectric.buildActivity(MainActivity::class.java).setup()
             val screen = activity.get().screen
             if (botMode) screen.openBot(SpotFixtures.oneBot.hosts.single().bots.single().key)
+            if (botMode) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                    .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
+            }
             screen.applyBurnIn(0, 0)
             RoundShot.capture(screen, "main-movement-$botMode-before")
             val page = if (botMode) screen.botPager.pageAt(0)!!.view else screen.overviewPager.pageAt(0)!!.view
