@@ -19,10 +19,11 @@ import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.common.BotDotIndicator
 import dev.codyncspot.ui.common.StatusLabel
 import dev.codyncspot.ui.common.StatusLabelFactory
+import kotlin.math.min
 
 /**
- * One bot, full screen (#21): its character as big as the circle allows, then its name (with its notification
- * dot), then its host and what is wrong with the host's connection. Character and text fill the radius-240 circle
+ * One bot, full screen (#52): a moderately sized character, its name and notification dot, with its computer
+ * heading and connection notice above. The character has a firm size cap at either system font scale
  * together; every row is as wide as the circle at its height ([RoundViewport]). The status shows through the
  * character's own look, motion and badge and the dot, never as words on screen (owner, 2026-12-09); the words are
  * in [getContentDescription].
@@ -43,7 +44,8 @@ class BotPageView(
     internal val dot: BotDotIndicator = dotFactory.create(context)
     internal val statusLabel: StatusLabel = statusLabelFactory.create(context)
     internal val nameView = text(NAME_SP, R.color.spot_text, maxLines = 2)
-    internal val hostView = text(BODY_SP, R.color.spot_text_secondary, maxLines = 1)
+    internal val header = BotHostHeaderView(context)
+    internal val hostView: TextView get() = header.name
     internal val noteView = text(BODY_SP, R.color.spot_text, maxLines = 2)
     internal val texts = BotPageText(context, clock)
     internal var viewport = RoundViewport.DEFAULT
@@ -57,7 +59,7 @@ class BotPageView(
     init {
         setBackgroundColor(context.getColor(R.color.spot_background))
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        for (child in listOf(avatar.view, dot.view, nameView, hostView, noteView)) {
+        for (child in listOf(avatar.view, dot.view, nameView, header, noteView)) {
             child.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(child)
         }
@@ -75,7 +77,7 @@ class BotPageView(
         statusLabel.bind(bot.status)
         nameView.text = bot.name
         val lines = texts.lines(host)
-        hostView.text = lines.host
+        header.bind(host)
         noteView.text = lines.note
         noteView.visibility = if (lines.note == null) GONE else VISIBLE
         noteView.setTextColor(
@@ -128,12 +130,22 @@ class BotPageView(
         val frame = (2 * viewport.radius).toInt()
         setMeasuredDimension(resolveSize(frame, widthMeasureSpec), resolveSize(frame, heightMeasureSpec))
         placed.clear()
-        var bottom = viewport.lowestRowBottom
-        for (row in listOf(noteView, hostView)) {
-            if (row.visibility != GONE) bottom = placeText(row, bottom) - ROW_GAP_PX
+        var headingBottom = placeHeading(header, HEADER_TOP_PX)
+        if (noteView.visibility != GONE) headingBottom = placeHeading(noteView, headingBottom + NOTICE_GAP_PX)
+        val centreY = measuredHeight / 2f
+        var size = min(CHARACTER_CAP_PX, (viewport.radius * 2).toInt())
+        var top = centreY - size / 2f
+        var nameBottom = nameBelow(centreY + size / 2f + CHARACTER_GAP_PX)
+        while (size > 0) {
+            val clearsHeading = top >= headingBottom + CHARACTER_GAP_PX
+            val fitsCircle = size <= viewport.widthBetween(top, top + size)
+            val clearsFooter = nameBottom <= viewport.lowestRowBottom
+            if (clearsHeading && fitsCircle && clearsFooter) break
+            size -= 2
+            top = centreY - size / 2f
+            nameBottom = nameBelow(centreY + size / 2f + CHARACTER_GAP_PX)
         }
-        val textTop = placeName(bottom)
-        val box = viewport.character(textTop - CHARACTER_GAP_PX)
+        val box = CharacterBox(size, top.toInt())
         if (box.size != characterSize && box.size > 0) avatar.setSizePx(box.size)
         characterSize = box.size
         val exact = MeasureSpec.makeMeasureSpec(box.size, MeasureSpec.EXACTLY)
@@ -142,15 +154,39 @@ class BotPageView(
         placed[avatar.view] = Rect(left, box.top, left + box.size, box.top + box.size)
     }
 
-    /** Measures [view] as wide as the circle allows from its top to [bottom]; returns its top. */
-    private fun placeText(
-        view: View,
-        bottom: Float,
-    ): Float {
-        val top = fit(bottom) { width -> measureAtMost(view, width) }
-        val left = Math.round(measuredWidth / 2f - view.measuredWidth / 2f)
-        placed[view] = Rect(left, top.toInt(), left + view.measuredWidth, bottom.toInt())
-        return top
+    /** New top chrome stays at its nominal page position; the shifted circle only limits its width. */
+    private fun placeHeading(view: View, top: Float): Float {
+        val centre = measuredWidth / 2f
+        var width = viewport.widthBetween(top, top)
+        view.forceLayout()
+        var height = measureAtMost(view, width)
+        repeat(FIT_PASSES) {
+            width = min(width, viewport.widthBetween(top, top + height))
+            view.forceLayout()
+            height = measureAtMost(view, width)
+        }
+        val left = Math.round(centre - view.measuredWidth / 2f)
+        placed[view] = Rect(left, top.toInt(), left + view.measuredWidth, top.toInt() + height)
+        return top + height
+    }
+
+    /** Measure the name at its actual system scale, then place it just below the capped character. */
+    private fun nameBelow(top: Float): Float {
+        val dotView = dot.view
+        val hasDot = dotView.visibility != GONE
+        if (hasDot) dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val dotWidth = if (hasDot) dotView.measuredWidth + DOT_GAP_PX else 0
+        var width = viewport.widthBetween(top, top)
+        var height = 0
+        repeat(FIT_PASSES) {
+            nameView.forceLayout()
+            height = measureAtMost(nameView, (width - dotWidth).coerceAtLeast(0))
+                .coerceAtLeast(if (hasDot) dotView.measuredHeight else 0)
+            width = min(width, viewport.widthBetween(top, top + height))
+        }
+        val bottom = top + height
+        placeName(bottom)
+        return bottom
     }
 
     /** The name, with the dot before its first line; returns the row's top. */
@@ -243,13 +279,15 @@ class BotPageView(
         }
 
     private companion object {
-        /** Titles ≥ 28 sp, body ≥ 20 sp (skill round-screen-ui). */
-        const val NAME_SP = 28f
+        /** Owner prefers restrained typography and a moderate character, including at real font scale 1.3. */
+        const val NAME_SP = 22f
+        const val CHARACTER_CAP_PX = 200
         const val BODY_SP = 20f
 
         /** Between the character and the name; between text rows; between the dot and the name. Not insets. */
-        const val CHARACTER_GAP_PX = 8f
-        const val ROW_GAP_PX = 2f
+        const val HEADER_TOP_PX = 30f
+        const val CHARACTER_GAP_PX = 12f
+        const val NOTICE_GAP_PX = 6f
         const val DOT_GAP_PX = 8
 
         /** Old data (host unreachable) is dimmed, still readable; the dot keeps its colour (3:1 contrast). */

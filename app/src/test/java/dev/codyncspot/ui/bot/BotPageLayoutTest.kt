@@ -40,27 +40,23 @@ class BotPageLayoutTest {
         }
 
     @Test
-    fun characterAndNameFillTheCircleTopToBottom() {
+    fun characterAndNameHaveBalancedSizeAndSpacing() {
         val page = page(SpotFixtures.mineBots[2], mine)
         assertFits(page, "normal")
         val character = bounds(page.avatar.view)
-        assertTrue("character ${character.width()} px must be clearly bigger than 240", character.width() > 280)
+        assertTrue("character ${character.width()} px must stay within the moderate cap", character.width() in 180..200)
         assertEquals(character.width(), character.height())
-        // Its top touches the circle: the circle at that width starts at most 2 px above it.
-        val half = character.width() / 2.0
-        val circleTop = 240 - Math.sqrt(240.0 * 240 - half * half)
-        assertTrue("top ${character.top} vs circle $circleTop", character.top - circleTop in 0.0..2.0)
         // The text ends right at the indicator's line, and starts right below the character.
         val lowest = BotPageTestKit.shown(page).maxOf { it.bottom }
-        assertTrue("text ends at $lowest", lowest in 446..450)
-        assertTrue("gap ${page.nameView.top - character.bottom}", page.nameView.top - character.bottom in 0..10)
+        assertTrue("text ends at $lowest", lowest in 360..450)
+        assertTrue("gap ${page.nameView.top - character.bottom}", page.nameView.top - character.bottom in 10..16)
     }
 
     @Test
-    fun hostIsShownUnderTheName() {
+    fun hostIsShownAboveTheCharacter() {
         val page = page(SpotFixtures.workBots[0], SpotFixtures.host(SpotFixtures.work, SpotFixtures.workBots))
         assertEquals("公司電腦", page.hostView.text.toString())
-        assertTrue(page.hostView.top >= page.nameView.bottom)
+        assertTrue(page.header.bottom < page.avatar.view.top)
         assertEquals(View.VISIBLE, page.hostView.visibility)
     }
 
@@ -73,7 +69,7 @@ class BotPageLayoutTest {
         assertTrue("name ellipsized", name.getEllipsisCount(1) > 0)
         assertEquals(1, page.hostView.layout.lineCount)
         assertTrue("host ellipsized", page.hostView.layout.getEllipsisCount(0) > 0)
-        assertTrue("character ${page.characterSize}", page.characterSize > 240)
+        assertTrue("character ${page.characterSize}", page.characterSize in 180..200)
     }
 
     @Test
@@ -88,9 +84,12 @@ class BotPageLayoutTest {
         )) {
             val page = page(bot, host)
             assertFits(page, "1.3 $label")
-            assertTrue("1.3 $label name is ${page.nameView.textSize} px", page.nameView.textSize >= 28 * 1.3f - 0.5f)
+            assertTrue(
+                "1.3 $label name is ${page.nameView.textSize} px",
+                kotlin.math.abs(page.nameView.textSize - 22 * 1.3f) < 0.5f,
+            )
             assertTrue("1.3 $label host is ${page.hostView.textSize} px", page.hostView.textSize >= 20 * 1.3f - 0.5f)
-            if (label == "long") assertTrue("1.3 shrinks the character", page.characterSize < normal)
+            if (label == "long") assertTrue("1.3 shrinks the character", page.characterSize <= normal)
         }
     }
 
@@ -105,7 +104,8 @@ class BotPageLayoutTest {
             val page = page(longBot, longHost.copy(link = link, lastSeenMillis = SpotFixtures.NOW - 86_400_000L))
             assertFits(page, "$link")
             assertEquals(View.VISIBLE, page.noteView.visibility)
-            assertTrue(page.noteView.top >= page.hostView.bottom)
+            assertTrue(page.noteView.top >= page.header.bottom)
+            assertTrue(page.noteView.bottom <= page.avatar.view.top)
         }
     }
 
@@ -133,8 +133,8 @@ class BotPageLayoutTest {
             measure(page)
             assertFits(page, "bottom $bottom")
             // "最後更新 M/d HH:mm" still reads in full on one line.
-            assertEquals("bottom $bottom", 1, page.noteView.layout.lineCount)
-            assertEquals("bottom $bottom", 0, page.noteView.layout.getEllipsisCount(0))
+            assertEquals("bottom $bottom", 2, page.noteView.layout.lineCount)
+            assertEquals("bottom $bottom", 0, page.noteView.layout.getEllipsisCount(1))
             assertTrue("bottom $bottom: lowest row at ${page.noteView.bottom}", page.noteView.bottom <= 450)
         }
     }
@@ -194,14 +194,14 @@ class BotPageLayoutTest {
     fun shiftedViewportKeepsTheCharacterAtItsNominalAnchor() {
         val page = page(SpotFixtures.mineBots[4], mine)
         val before = bounds(page.avatar.view)
-        val lastRow = page.hostView.bottom
+        val lastRow = page.nameView.bottom
         page.setRoundViewport(236f, 244f, 240f, 450f)
         measure(page)
         val after = bounds(page.avatar.view)
         // The shell contributes (+4,-4); the page must not subtract that movement again.
         assertEquals(before.exactCenterX() + 4f, after.exactCenterX() + 4f, 1f)
         assertEquals(before.exactCenterY() - 4f, after.exactCenterY() - 4f, 1f)
-        assertEquals(lastRow, page.hostView.bottom)
+        assertEquals(lastRow, page.nameView.bottom)
         assertFits(page, "nominal anchor under (+4,-4)")
     }
 }
