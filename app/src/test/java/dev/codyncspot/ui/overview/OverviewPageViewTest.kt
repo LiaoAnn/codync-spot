@@ -363,6 +363,29 @@ class OverviewPageViewTest {
         assertTrue(name.layout.getEllipsisCount(0) > 0)
     }
 
+    @Test fun longHostNamesEllipsizeWithoutLosingTheIconOrPageAtBothFontsAndShifts() {
+        val shifts = listOf(-4, 0, 4).flatMap { dx -> listOf(-4, 0, 4).map { dy -> dx to dy } }
+        for (scale in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val view = newPage().apply { bind(SpotFixtures.oddities.overviewPages().first()) }
+            shifts.forEach { (dx, dy) ->
+                view.setRoundViewport(240f - dx, 240f - dy, 240f, 450f - dy)
+                view.layoutRound()
+                assertEquals(android.text.TextUtils.TruncateAt.END, view.headerName.ellipsize)
+                assertEquals(1, view.headerName.lineCount)
+                assertTrue(view.headerName.layout.getEllipsisCount(0) > 0)
+                assertEquals(0, view.headerPage.layout.getEllipsisCount(0))
+                assertTrue(view.headerIcon.width > 0)
+                val icon = view.headerIcon.rectIn(view)
+                val name = view.headerName.rectIn(view)
+                val page = view.headerPage.rectIn(view)
+                assertTrue(icon.right <= name.left && name.right <= page.left)
+                assertEquals(480f, icon.left + page.right, 2f)
+                listOf(icon, name, page).forEach { assertTrue(it.inCircle(240f - dx, 240f - dy)) }
+            }
+        }
+    }
+
     private fun touch(
         view: View,
         action: Int,
@@ -515,9 +538,12 @@ class OverviewPageViewTest {
             assertTrue("$tag name ${cell.name.text}", cell.name.rectIn(view).inCircle(cx, cy))
             assertTrue("$tag ${cell.rectIn(view)}", cell.rectIn(view).bottom <= bottom)
         }
-        listOf(view.headerIcon, view.headerName, view.headerPage).forEach {
-            assertTrue(tag, it.rectIn(view).inCircle(cx, cy))
-        }
+        val headerContents = listOf(view.headerIcon, view.headerName, view.headerPage)
+        headerContents.forEach { assertTrue(tag, it.rectIn(view).inCircle(cx, cy)) }
+        val headerBottom = headerContents.maxOf { it.rectIn(view).bottom }
+        val firstAvatarTop = view.cells.minOf { it.avatarView.rectIn(view).top }
+        val minimumGap = if (context.resources.configuration.fontScale >= 1.3f) 19f else 5f
+        assertTrue("$tag header gap ${firstAvatarTop - headerBottom}", firstAvatarTop - headerBottom >= minimumGap)
         assertEquals(0f, view.translationX)
         assertEquals(0f, view.translationY)
     }

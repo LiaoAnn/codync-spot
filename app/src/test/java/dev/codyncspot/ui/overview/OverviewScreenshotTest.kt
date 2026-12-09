@@ -110,6 +110,16 @@ class OverviewScreenshotTest {
 
     @Test fun longNames() = shot("overview-long-names", SpotFixtures.oddities, 0)
 
+    @Test fun longNamesLargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        shot("overview-long-names-font-1.3", SpotFixtures.oddities)
+    }
+
+    @Test fun longNamesBurnInLargeFont() {
+        shifted("overview-long-names-shift-up-left-font-1.3", -4, -4, source = SpotFixtures.oddities)
+        shifted("overview-long-names-shift-down-right-font-1.3", 4, 4, source = SpotFixtures.oddities)
+    }
+
     @Test fun largeFont() {
         RuntimeEnvironment.setFontScale(1.3f)
         shot("overview-font-1.3", SpotFixtures.twoHosts, 0)
@@ -126,10 +136,12 @@ class OverviewScreenshotTest {
         dx: Int,
         dy: Int,
         count: Int = 4,
+        source: SpotState? = null,
     ) {
         RuntimeEnvironment.setFontScale(1.3f)
         val bots = SpotFixtures.mineBots.take(count)
-        val state = SpotState(listOf(SpotFixtures.host(SpotFixtures.mine, bots)), SpotFixtures.twoHosts.pairing)
+        val state =
+            source ?: SpotState(listOf(SpotFixtures.host(SpotFixtures.mine, bots)), SpotFixtures.twoHosts.pairing)
         val page =
             view(state).apply {
                 bind(state.overviewPages()[0])
