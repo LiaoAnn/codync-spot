@@ -64,7 +64,7 @@ same paths inside the sandbox with `worktree_exec`, e.g. `["./dev/test"]`, or `j
 | Lint (detekt + ktlint rules + Android lint) | `./dev/lint` |
 | Auto-fix formatting | `./dev/format` |
 | **Everything before a commit** | `./dev/check` (lint + tests + build) |
-| Test Codync host | `./dev/testhost status / start / stop / restart / fake-bot / pair / approve <code> / token / logs` (`up` / `down`: own machine only) |
+| Test Codync host | `./dev/testhost status / start / stop / restart / fake-bot / pair / approve <code> / token / logs` (`up` / `down`: own machine only); the second test host: `./dev/testhost --host 2 <command>` |
 | Start / stop-but-keep / remove this worktree's containers | `./dev/up` / `./dev/settle` / `./dev/down` (pool: they call `wt-up` / `wt-settle` / `wt-down` with this worktree's path; t3 runs up and settle itself) |
 | Shell or one command in the container | `./dev/shell` / `./dev/shell '<cmd>'`; any Gradle task: `./dev/gradle <task>` |
 | Check a machine of your own can run all this | `./dev/doctor` |
@@ -83,7 +83,13 @@ worktree root). The folder is gitignored: attach or describe the images in the P
 
 **The test host**: `status` waits up to 2 minutes for it. `fake-bot` prints the new bot as JSON; each
 call adds one more bot. Every start (`restart`, `start` after `stop`, a new or settled-and-resumed
-sandbox) is a new, empty host: no bots, no paired clients.
+sandbox) is a new, empty host: no bots, no paired clients. Its Bearer token (`token`) works only from the host's own
+loopback: from the dev container `POST /api/hello` with it is always 401 (by design, upstream
+`host/src/api/http.rs`); check health with `GET /health` or `status`.
+There are **two** independent test hosts, for tests with two hosts at once (the app connects to the
+owner's own host and a work host): `./dev/testhost <command>` is the first, `./dev/testhost --host 2
+<command>` the second. Each has its own identity (computerId, keys), bots and pairings; restarting,
+stopping or adding a bot to one doesn't touch the other.
 
 The toolchain is ready in every sandbox: JDK 21, Android SDK 37 and build-tools in the image; Gradle,
 its dependencies and Robolectric's Android jars in the shared Gradle cache. Nothing to set up.
@@ -94,19 +100,24 @@ Agents that use the `devcontainer-exec` skill: the container has label
 ## 3. Environment facts
 
 - `.devcontainer/compose.yaml` (runs anywhere, the shared dev pool included): service `dev` (JDK 21,
-  Android SDK 37, build-tools 37.0.0, adb) and service `testhost` (codync-host v2.58.3 + upstream
-  `fake_agent.py`, run by `.devcontainer/testhost/testhost.py` in a pinned Python image).
+  Android SDK 37, build-tools 37.0.0, adb) and services `testhost` and `testhost2` (two independent
+  codync-host v2.58.3 + upstream `fake_agent.py`, each run by `.devcontainer/testhost/testhost.py` in
+  a pinned Python image, with no image build: the pool builds only the `dev` service).
 - `.devcontainer/compose.local.yaml`: added by `./dev/*` on a machine of your own only: host
   networking for `dev` (Docker bridge networking drops big downloads on WSL, and the host's Tailscale
-  reaches the Spot), the adb key and Spot lock volumes, `testhost` opt-in with localhost ports.
+  reaches the Spot), the adb key and Spot lock volumes, `testhost` and `testhost2` opt-in
+  (`./dev/testhost up`, `./dev/testhost --host 2 up`) with localhost ports of their own.
   The pool refuses all of these, so never move them into `compose.yaml`.
 - One compose project per worktree. Parallel worktrees don't clash.
 - Shared between worktrees: Gradle cache `codync-spot-gradle`. On your own machine also the
   adb key `codync-spot-adbkeys` (already allowed on the Spot — **never delete**) and lock `codync-spot-locks`.
   One adb server on port 5038 is shared by all worktrees there.
 - Test host: `$CODYNC_TESTHOST_URL` (API and `/channel`) and `$CODYNC_TESTHOST_ADMIN` (helper for
-  `./dev/testhost`) inside the dev container. Its data is a tmpfs; its Codync cloud relay is off
-  (`CODYNC_TESTHOST_CLOUD=on` turns it on), so pairing links point straight at the test host.
+  `./dev/testhost`) inside the dev container; the second one `$CODYNC_TESTHOST2_URL` and
+  `$CODYNC_TESTHOST2_ADMIN` (`./dev/testhost --host 2`). Their data is a tmpfs at
+  `/var/lib/codync-test` (never under `/data`: the pool mounts read-only folders there); they share
+  the download cache volume `testhost-cache` (a cache: safe to lose); their Codync cloud relay is off
+  (`CODYNC_TESTHOST_CLOUD=on` turns it on for both), so pairing links point straight at the test host.
 - Versions are pinned: Gradle 9.6.0 (wrapper checksum), AGP 9.4.1 (built-in Kotlin), detekt 1.23.8.
   Same toolchain as upstream Codync v2.58.3 `apps/android`.
 - Debug APKs are signed with `app/debug.keystore` (in git, debug only) so every worktree's build
@@ -135,7 +146,14 @@ dev VM. The agent runs on the front machine, which has no Docker:
   `dev` container through `wt-exec`. `./dev/up` / `./dev/settle` / `./dev/down` call `wt-up` /
   `wt-settle` / `wt-down`. A Codync bot runs the same scripts inside the sandbox with
   `worktree_exec` (or `job_start` for long ones), e.g. `["./dev/round-shots"]`.
-- The test host starts with the sandbox; check it with `./dev/testhost status`.
+- Both test hosts start with the sandbox; check them with `./dev/testhost status` and
+  `./dev/testhost --host 2 status`.
+- **Changed `.devcontainer/` (compose files, Dockerfile, devcontainer.json)? Rebuild the sandbox:**
+  down, then up (a Codync bot: `worktree_down(id)`, then `worktree_up(id)` and poll `worktree_status`
+  until running; t3: `./dev/down`, then `./dev/up`). A plain up refuses with `settings changed`, and
+  settle doesn't help. The rebuild removes the containers and the test hosts' download cache
+  (downloaded again, sha256 checked) and resets the test hosts (tmpfs anyway); the checkout, uncommitted
+  changes and the shared Gradle cache stay.
 - What works: build, unit tests, detekt/lint, the test host, round screenshots.
 - What doesn't: the Spot. The sandbox isn't on the tailnet, so `./dev/install-spot`,
   `./dev/screenshot` and `./dev/adb` fail. Finish UI work with round screenshots; the owner does the

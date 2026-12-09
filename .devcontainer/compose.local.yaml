@@ -11,6 +11,8 @@ services:
     environment:
       CODYNC_TESTHOST_URL: http://127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}
       CODYNC_TESTHOST_ADMIN: http://127.0.0.1:${CODYNC_SPOT_TESTHOST_ADMIN_PORT:-19223}
+      CODYNC_TESTHOST2_URL: http://127.0.0.1:${CODYNC_SPOT_TESTHOST2_PORT:-19224}
+      CODYNC_TESTHOST2_ADMIN: http://127.0.0.1:${CODYNC_SPOT_TESTHOST2_ADMIN_PORT:-19225}
     labels:
       # Lets agents find this container (devcontainer-exec skill).
       devcontainer.local_folder: ${CODYNC_SPOT_ROOT:-}
@@ -24,6 +26,12 @@ services:
     ports:
       - "127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}:19222"
       - "127.0.0.1:${CODYNC_SPOT_TESTHOST_ADMIN_PORT:-19223}:19223"
+
+  testhost2:
+    profiles: [testhost]       # opt-in here too: ./dev/testhost --host 2 up (./dev/down removes both)
+    ports:
+      - "127.0.0.1:${CODYNC_SPOT_TESTHOST2_PORT:-19224}:19222"
+      - "127.0.0.1:${CODYNC_SPOT_TESTHOST2_ADMIN_PORT:-19225}:19223"
 
 networks:
   default:

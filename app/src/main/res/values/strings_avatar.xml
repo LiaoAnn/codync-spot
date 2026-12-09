@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status terms: Codync v2.58.3 zh-Hant.json (Apache-2.0); descriptions added for Spot. -->
+<resources>
+    <string name="avatar_idle">閒置</string>
+    <string name="avatar_working">正在工作</string>
+    <string name="avatar_needs_you">需要你</string>
+    <string name="avatar_failed">失敗</string>
+    <string name="avatar_other">未知狀態</string>
+    <string name="avatar_unread">未讀</string>
+    <string name="avatar_no_dot">無通知</string>
+    <string name="avatar_description">%1$s，%2$s，%3$s</string>
+    <string name="avatar_group_more">+%1$d</string>
+</resources>

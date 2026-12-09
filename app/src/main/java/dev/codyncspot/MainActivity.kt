@@ -22,6 +22,17 @@ class MainActivity : Activity() {
                 setBackgroundColor(Color.BLACK)
             },
         )
+        ImmersiveMode.apply(window)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ImmersiveMode.apply(window)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) ImmersiveMode.apply(window)
     }
 
     private companion object {

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Shared colors for every Spot screen (#12). Dark only (the Spot's screen is always on).
+  Values from upstream Codync v2.58.3 dark mode: apps/ios/Kit/Sources/CodyncKit/Design/Theme.swift (Palette)
+  and docs/design/notification-dots.md. The 11 character colors are #16's.
+-->
+<resources>
+    <color name="spot_background">#FF0A0A0A</color>
+    <color name="spot_text">#FFF2F2F2</color>
+    <!-- Secondary text: 8.1:1 on the background (WCAG AA body text). -->
+    <color name="spot_text_secondary">#FFA6A6A6</color>
+    <!-- Disabled or old data: 4.6:1 on the background, still readable. -->
+    <color name="spot_text_disabled">#FF7A7A7A</color>
+
+    <!-- Status colors; screens always pair them with an icon or words. -->
+    <color name="spot_status_idle">#FFA6A6A6</color>
+    <color name="spot_status_working">#FFF2F2F2</color>
+    <color name="spot_status_needs_you">#FFF0A030</color>
+    <color name="spot_status_failed">#FFE07A66</color>
+
+    <!-- Notification dots: unread is the text ink, needs you amber, failed coral (upstream dark values). -->
+    <color name="spot_dot_unread">#FFF2F2F2</color>
+    <color name="spot_dot_needs_you">#FFF0A030</color>
+    <color name="spot_dot_failed">#FFE07A66</color>
+    <!-- Text on an amber badge. -->
+    <color name="spot_on_warning">#FF000000</color>
+</resources>

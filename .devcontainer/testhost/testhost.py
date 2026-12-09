@@ -1,4 +1,5 @@
-"""Throwaway Codync test host of this worktree (compose service `testhost`). Never a real host.
+"""Throwaway Codync test host of this worktree (compose services `testhost` and `testhost2`, one
+host each, independent). Never a real host.
 
 Runs in a pinned public Python image with this folder mounted read-only, so the sandbox needs no
 image build for it. At start it downloads codync-host v2.58.3 and upstream fake_agent.py (sha256
@@ -16,8 +17,12 @@ Docker in reach). The admin API is reachable only inside this worktree's compose
   POST /pair            codync-host pair --json
   POST /approve/<code>  codync-host access approve <code>
   POST /fake-bot        create a bot running upstream fake_agent.py
-  GET  /logs            the last 200 lines of the host's log
+  GET  /logs            the last 200 lines of the host's log (with this helper's access log)
+
+The access log names only the route, never the request line: `/approve/<code>` carries the 6 digits a
+pairing client shows, so it is logged as `/approve/<redacted>`.
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -26,7 +31,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -53,23 +60,40 @@ CLOUD = os.environ.get("CODYNC_TESTHOST_CLOUD", "off")
 NO_CLOUD = {"CODYNC_CLOUD_URL": "http://127.0.0.1:9", "CODYNC_RELAY_URL": "http://127.0.0.1:9"}
 
 
+def sha256_of(path):
+    """The file's sha256, or None when it doesn't exist (the other test host may be replacing it)."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except FileNotFoundError:
+        return None
+
+
 def fetch(url, sha256):
-    """A cached download whose sha256 is checked every time (the cache volume is writable)."""
+    """A cached download whose sha256 is checked every time (the cache volume is writable). Both test
+    hosts share the cache and may download at the same time: each writes its own temp file, checks it,
+    and renames it into place atomically, so a reader only ever sees a whole, checked file."""
     path = os.path.join(CACHE, f"{sha256}-{os.path.basename(url)}")
-    for attempt in range(2):
-        if os.path.exists(path):
-            with open(path, "rb") as f:
-                if hashlib.sha256(f.read()).hexdigest() == sha256:
-                    return path
-            os.remove(path)
-        if attempt:
-            break
-        print(f"[testhost] downloading {url}", flush=True)
-        tmp = path + ".part"
-        with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
+    if sha256_of(path) == sha256:
+        return path
+    # Temp files of downloads that were killed (container stopped mid-download) older than an hour.
+    for name in os.listdir(CACHE):
+        part = os.path.join(CACHE, name)
+        if name.endswith(".part") and time.time() - os.path.getmtime(part) > 3600:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(part)
+    print(f"[testhost] downloading {url}", flush=True)
+    fd, tmp = tempfile.mkstemp(dir=CACHE, suffix=".part")
+    try:
+        with os.fdopen(fd, "wb") as f, urllib.request.urlopen(url, timeout=120) as r:
             shutil.copyfileobj(r, f)
+        if sha256_of(tmp) != sha256:
+            raise SystemExit(f"[testhost] sha256 mismatch for {url}")
         os.replace(tmp, path)
-    raise SystemExit(f"[testhost] sha256 mismatch for {url}")
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(tmp)
+    return path
 
 
 def install():
@@ -99,7 +123,11 @@ def api(method, path, body=None):
 
 
 def run(*cmd):
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        # Not the exception's text: it holds the command line (an approve's check code).
+        return 500, b"timed out\n"
     return (200 if p.returncode == 0 else 500), (p.stdout + p.stderr).encode()
 
 
@@ -109,6 +137,26 @@ def ready():
         return True
     except Exception:
         return False
+
+
+# The routes the access log may name; anything else is `<unknown-route>`.
+ROUTES = {"/health", "/token", "/logs", "/start", "/stop", "/restart", "/pair", "/fake-bot"}
+
+
+def route_label(path):
+    """What the access log says for a request path: never a pairing check code, a query or an unknown path."""
+    path = (path or "").split("?", 1)[0]
+    if path == "/approve" or path.startswith("/approve/"):
+        return "/approve/<redacted>"
+    return path if path in ROUTES else "<unknown-route>"
+
+
+def access_log(line):
+    """One access-log line to stdout and to the host's log, which `./dev/testhost logs` shows."""
+    print(line, flush=True)
+    with contextlib.suppress(OSError):
+        with open(os.path.join(HOME, "host.log"), "a") as f:
+            f.write(line + "\n")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -160,8 +208,14 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             return self.reply(500, f"{type(e).__name__}: {e}\n".encode())
 
+    def log_request(self, code="-", size="-"):
+        code = getattr(code, "value", code)
+        access_log(f"[testhost] {self.command} {route_label(self.path)} {code}")
+
     def log_message(self, fmt, *args):
-        print("[testhost] " + fmt % args, flush=True)
+        # Never fmt % args: they hold the raw request line (with a check code on /approve).
+        command = getattr(self, "command", None) or "-"
+        access_log(f"[testhost] {command} {route_label(getattr(self, 'path', None))} error")
 
 
 HOST = {"proc": None}

@@ -27,6 +27,9 @@ else
     # Per-worktree localhost ports for the test host: 20000-29999 from the path hash, admin +10000.
     export CODYNC_SPOT_TESTHOST_PORT="$((20000 + 0x$(printf %s "$ROOT" | sha256sum | cut -c1-6) % 10000))"
     export CODYNC_SPOT_TESTHOST_ADMIN_PORT="$((CODYNC_SPOT_TESTHOST_PORT + 10000))"
+    # The second test host (./dev/testhost --host 2): 40000-49999, admin 50000-59999.
+    export CODYNC_SPOT_TESTHOST2_PORT="$((CODYNC_SPOT_TESTHOST_PORT + 20000))"
+    export CODYNC_SPOT_TESTHOST2_ADMIN_PORT="$((CODYNC_SPOT_TESTHOST_PORT + 30000))"
     export CODYNC_SPOT_ROOT="$ROOT"
     export CODYNC_SPOT_UID="$(id -u)" CODYNC_SPOT_GID="$(id -g)"
     export CODYNC_SPOT_IMAGE_TAG="$(cat "$ROOT/.devcontainer/Dockerfile" | sha256sum | cut -c1-12)"
