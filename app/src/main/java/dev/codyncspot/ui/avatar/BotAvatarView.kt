@@ -90,6 +90,14 @@ open class BotAvatarView(
         invalidate()
     }
 
+    /** Shell-only opt-in; no shared BotAvatar API or status change. */
+    internal fun setWaiting(waiting: Boolean) {
+        renderer.waiting = waiting
+        motion.mood = if (renderer.moving) AvatarMood.WORKING else AvatarMood.IDLE
+        reconcile()
+        invalidate()
+    }
+
     override fun setAnimating(on: Boolean) {
         motion.active = on
         reconcile()
