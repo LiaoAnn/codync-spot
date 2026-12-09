@@ -43,3 +43,24 @@ Logs from our app only:
 | Screenshot shows lock screen | `adb shell "input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard"` |
 
 Never: reboot without the lock, change system settings, touch `device/rook/` scripts on the device.
+
+## Owner pairing (explicit intent extra, #18)
+
+Agents do not execute this command and do not handle real links. From the owner's tailnet machine,
+run `codync-host pair` on the target host, leave its terminal waiting, and copy its original encoded link.
+Before pasting it, disable Bash history with `set +o history` (restore with `set -o history` afterward).
+Do not save the link in chat, notes or files. From the repo root, replace only the placeholder:
+
+```sh
+./dev/shell 'flock --close -w 600 /locks/spot.lock ./dev/adb shell "am start -n dev.codyncspot/.pairing.PairingActivity --es pairing_link \"<配對連結>\""'
+```
+
+This uses the existing adb wrapper under the same device lock as installs; never overlap them.
+Outer single quotes protect the local shell; the escaped double quotes reach the device shell and
+keep `&` inside the extra. Use the unmodified URL-encoded CLI link: no unencoded quotes, backticks,
+dollar signs or newlines. For the debug app use
+`dev.codyncspot.dev/dev.codyncspot.pairing.PairingActivity` instead; the Activity class remains in dev.codyncspot.
+Compare the six digits on Spot with the host CLI and approve there (`y`, or
+`codync-host access approve <6 位數>`; pending requests: `codync-host access list`).
+Repeat for the second host; links expire after ten minutes and are one-time.
+If unreachable check tailnet; ask the owner to pass ACL work to Bob. No real-host agent access.
