@@ -199,12 +199,37 @@ look: is anything important cut by the circle, and is space near the edge wasted
 4. Protocol change: unit tests with the upstream vectors + an end-to-end run against `./dev/testhost`.
 5. Report what you did, how you checked it (commands and their exit codes, the PNG paths), and what is
    left for the owner on the real Spot (immersive mode, touch, speed).
+6. Before merge, complete section 7's review and ensure required checks and CI pass.
+   A UI change alters round screenshot output or what the Spot shows (layout, colours, text, animation).
+   **UI changes need the owner's explicit approval:** first send the owner the `./dev/round-shots`
+   PNGs and an explanation of the screen changes, then wait for approval before merging, even when
+   every check is green. If the UI changes again, send updated screenshots and obtain approval again.
+   Non-UI PRs may merge after review and passing checks/CI, subject to the other owner-only rules.
 
-## 7. Work tracking (GitHub Issues)
+## 7. Work tracking and parallel development (GitHub Issues)
 
 - Every feature or bug is a GitHub issue with acceptance criteria. Labels: `feature`, `bug`, `design`, `infra`.
-- An agent picks one issue and works on it in its own worktree (one t3 thread or bot worktree per issue).
-- The PR says `Fixes #N` for the issue it closes.
-- The PR holds the verification evidence: the commands you ran with their results (section 6) and the
-  round screenshots (attach the PNGs or describe each one).
+- Split parallel work into independent issues: **one issue, one worktree, one agent/thread**.
+  Record each issue's module boundary, owned files, shared interfaces and dependencies before assigning it.
+  Avoid concurrent edits to the same files; split or sequence overlapping work.
+- Agree shared interfaces before dependent implementation starts, or land a shared-interface issue first.
+  Link prerequisite issues and their merge order; start independent work in parallel once its contracts are settled.
+- Every agent/thread follows the workflow below for its own issue; parallel work never skips a stage.
 - Ideas found along the way become new issues (`gh issue create`); they don't go into this PR.
+
+### Per-issue workflow
+
+1. **Plan:** read the issue and relevant code/skills; comment on the issue with the goal, acceptance
+   criteria, scope and exclusions, boundaries and dependencies. Resolve unclear requirements before implementation.
+2. **Implementation plan:** comment on the issue with the files to change, ordered implementation steps
+   and test checklist, including relevant section 6 checks. Update the plan when scope or contracts change.
+3. **TDD:** for each behaviour change, write a test first, run it and confirm it fails for the intended
+   reason; implement the smallest change to pass, then refactor while keeping tests green. Record the
+   failing and passing commands/results. For documentation-only work with no executable behaviour,
+   explain why TDD is not applicable and validate the text against the acceptance criteria instead.
+4. **Review:** self-review the complete diff against the plan, acceptance criteria and repo rules,
+   then obtain code review from another agent or maintainer. Fix findings and rerun affected checks;
+   do not treat self-review alone as code review. Record the review outcome and resolved findings in the PR.
+5. **PR:** open a PR with `Fixes #N`, a change summary, review outcome and verification evidence
+   (commands and exit codes, plus round PNGs for UI changes; section 6). Link the issue comments holding
+   the plan and implementation plan. Apply section 6's merge gate, then remove the finished worktree.
