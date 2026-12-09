@@ -63,6 +63,25 @@ internal class OverviewCellView(
         return maxOf(name.measuredHeight, dotHeight)
     }
 
+    private var staleBadge: TextView? = null
+    var stale = false
+        set(value) {
+            field = value
+            staleBadge?.let { removeView(it) }
+            staleBadge = if (value) {
+                TextView(context).apply {
+                    text = "⚠"
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, STALE_BADGE_SP)
+                    setTextColor(context.getColor(R.color.spot_text_secondary))
+                    includeFontPadding = false
+                    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+                    addView(this)
+                }
+            } else {
+                null
+            }
+        }
+
     override fun onMeasure(
         widthMeasureSpec: Int,
         heightMeasureSpec: Int,
@@ -70,6 +89,7 @@ internal class OverviewCellView(
         val exact = MeasureSpec.makeMeasureSpec(avatarPx, MeasureSpec.EXACTLY)
         avatarView.measure(exact, exact)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        staleBadge?.measure(free, free)
         dotView.measure(free, free)
         val nameRoom = (labelHi - labelLo - dotWidth()).coerceAtLeast(0)
         name.measure(MeasureSpec.makeMeasureSpec(nameRoom, MeasureSpec.AT_MOST), free)
@@ -88,6 +108,10 @@ internal class OverviewCellView(
         val mid = (r - l) / 2
         val a = avatarView.measuredWidth
         avatarView.layout(mid - a / 2, 0, mid - a / 2 + a, avatarView.measuredHeight)
+        staleBadge?.let { badge ->
+            val right = mid + a / 2
+            badge.layout(right - badge.measuredWidth, 0, right, badge.measuredHeight)
+        }
         val rowTop = avatarPx + OverviewGeometry.LABEL_GAP.toInt()
         val row = dotWidth() + name.measuredWidth
         // Under the character when there is room, else pushed into the span (toward the page's middle).
@@ -103,5 +127,6 @@ internal class OverviewCellView(
 
     private companion object {
         const val DOT_GAP = 6
+        const val STALE_BADGE_SP = 20f
     }
 }

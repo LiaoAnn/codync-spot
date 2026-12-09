@@ -26,6 +26,21 @@ import kotlin.math.hypot
 internal class HostHeaderView(
     context: Context,
 ) : ViewGroup(context) {
+    var selectorMode = false
+        set(value) {
+            field = value
+            arrow.visibility = if (value) VISIBLE else GONE
+            isClickable = value
+            if (value) {
+                name.setTextSize(TypedValue.COMPLEX_UNIT_SP, SELECTOR_TITLE_SP)
+            } else {
+                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.spot_text_body))
+            }
+        }
+    private val arrow = text(R.color.spot_text).apply {
+        text = " ▾"
+        visibility = GONE
+    }
     val icon = ComputerIconView(context)
     val name = text(R.color.spot_text)
     val page = text(R.color.spot_text_secondary)
@@ -49,6 +64,7 @@ internal class HostHeaderView(
         addView(icon)
         addView(name)
         addView(page)
+        addView(arrow)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         accessibilityDelegate =
             object : AccessibilityDelegate() {
@@ -105,6 +121,7 @@ internal class HostHeaderView(
     fun measureRow(): Int {
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         page.measure(free, free)
+        arrow.measure(free, free)
         name.measure(free, free)
         rowHeight = maxOf(name.measuredHeight, page.measuredHeight)
         icon.setSizePx(rowHeight)
@@ -116,7 +133,8 @@ internal class HostHeaderView(
         widthMeasureSpec: Int,
         heightMeasureSpec: Int,
     ) {
-        val nameRoom = (rowHalf * 2 - icon.measuredWidth - GAP - page.measuredWidth).toInt().coerceAtLeast(0)
+        val suffixWidth = page.measuredWidth + if (selectorMode) arrow.measuredWidth else 0
+        val nameRoom = (rowHalf * 2 - icon.measuredWidth - GAP - suffixWidth).toInt().coerceAtLeast(0)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         // Native ellipsis leaves the unused tail of the available width blank. Fit that width to the
         // displayed prefix plus ellipsis so the page number follows the text, while keeping the full source.
@@ -136,10 +154,11 @@ internal class HostHeaderView(
         r: Int,
         b: Int,
     ) {
-        val total = icon.measuredWidth + GAP + name.measuredWidth + page.measuredWidth
+        val total = icon.measuredWidth + GAP + name.measuredWidth + page.measuredWidth +
+            if (selectorMode) arrow.measuredWidth else 0
         var x = (rowCenterX - total / 2f).toInt()
         val top = rowTop.toInt()
-        for (child in listOf(icon, name, page)) {
+        for (child in listOf(icon, name, page, arrow)) {
             val y = top + (rowHeight - child.measuredHeight) / 2
             child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
             x += child.measuredWidth + if (child === icon) GAP else 0
@@ -149,6 +168,7 @@ internal class HostHeaderView(
     // Not clickable: a touch here only times a long press; the pager may take a drag away (ACTION_CANCEL).
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (selectorMode) return super.onTouchEvent(event)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.x
@@ -172,5 +192,6 @@ internal class HostHeaderView(
     companion object {
         const val LONG_PRESS_MILLIS = 3_000L
         const val GAP = 6
+        const val SELECTOR_TITLE_SP = 28f
     }
 }
