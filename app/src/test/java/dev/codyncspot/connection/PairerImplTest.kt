@@ -187,10 +187,40 @@ class PairerImplTest {
             },
         )
         pairing.close(4100)
-        val normal = host.accept()
-        normal.receiveWire()
-        normal.reject("unauthorized", 4001)
+        repeat(PairerImpl.CONFIRM_TRIES) {
+            val normal = host.accept()
+            normal.receiveWire()
+            normal.reject("unauthorized", 4001)
+        }
         assertEquals(PairResult.Failed(PairFailure.UNREACHABLE), result.await())
+        assertNull("no more tries", host.pending())
+    }
+
+    @Test
+    fun aConfirmationThatDropsOnceIsTriedAgain() = runTest(timeout = 15.seconds) {
+        val host = FakeHost(1)
+        val result = async { pairer(FakeDialer(mapOf(url to host))).pair(link(host), seed) {} }
+        val pairing = host.accept()
+        pairing.handshake()
+        val request = requireNotNull(pairing.receiveInner())
+        pairing.ok(
+            request,
+            buildJsonObject {
+                put("computerId", host.computerId)
+            },
+        )
+        pairing.close(4100)
+        host.accept().close(1006)
+        val normal = host.accept()
+        normal.handshake()
+        val hello = requireNotNull(normal.receiveInner())
+        normal.ok(
+            hello,
+            buildJsonObject {
+                put("computerId", host.computerId)
+            },
+        )
+        assertTrue(result.await() is PairResult.Paired)
     }
 
     @Test

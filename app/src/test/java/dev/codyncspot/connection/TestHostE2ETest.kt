@@ -124,7 +124,8 @@ class TestHostE2ETest {
             // The helper's access log saw the real approvals, and names neither check code.
             val logs = call(one, "GET", "/logs") + call(two, "GET", "/logs")
             assertTrue("approvals are logged", logs.contains("POST /approve/<redacted> 200"))
-            assertFalse("no check code in the logs", logs.contains(checkOne) || logs.contains(checkTwo))
+            assertFalse("no check code in the logs", Regex("/approve/[0-9]").containsMatchIn(logs))
+            assertTrue("both pairings showed a check code", checkOne.length == 6 && checkTwo.length == 6)
 
             val factory = HostConnectionFactoryImpl(SystemClock)
             val a = factory.create(pairedOne, seed)

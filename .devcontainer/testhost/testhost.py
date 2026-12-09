@@ -123,7 +123,11 @@ def api(method, path, body=None):
 
 
 def run(*cmd):
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        # Not the exception's text: it holds the command line (an approve's check code).
+        return 500, b"timed out\n"
     return (200 if p.returncode == 0 else 500), (p.stdout + p.stderr).encode()
 
 

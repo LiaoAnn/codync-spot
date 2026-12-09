@@ -132,9 +132,9 @@ class HostConnectionImplTest {
         side.event(sub, hostHello(rev = 4, catchUp = 1))
         side.event(sub, botEvent("old", rev = 4))
         side.event(sub, buildJsonObject { put("type", "resync") })
-        val cancel = requireNotNull(side.receiveInner())
-        val next = requireNotNull(side.receiveInner())
-        val (cancelled, resubscribed) = if (cancel.containsKey("cancel")) cancel to next else next to cancel
+        val cancelled = requireNotNull(side.receiveInner())
+        val resubscribed = requireNotNull(side.receiveInner())
+        assertEquals("the old stream is cancelled first", true, cancelled.containsKey("cancel"))
         assertEquals(sub.id(), cancelled.id())
         assertEquals("events", resubscribed.text("sub"))
         assertEquals(0L, resubscribed.body().number("since"))
@@ -169,7 +169,7 @@ class HostConnectionImplTest {
     }
 
     @Test
-    fun rejectsDecideTheLinkAndTheSideToUpdate() = runTest(timeout = 15.seconds) {
+    fun unsignedRejectsShowTheLinkButKeepTrying() = runTest(timeout = 15.seconds) {
         val cases = listOf(
             Triple("unauthorized", null, HostLink.NeedsPairing(PairingLoss.REVOKED)),
             Triple("revoked", null, HostLink.NeedsPairing(PairingLoss.REVOKED)),
@@ -185,8 +185,29 @@ class HostConnectionImplTest {
             side.reject(code, HostRejected(code, version).closeCode!!, version)
             runCurrent()
             assertEquals("$code/$version", link, connection.status.value.link)
+            // Anyone at a stale address can send a reject before a signed welcome: try again after the backoff.
+            advanceTimeBy(5_001)
+            runCurrent()
+            assertTrue("$code/$version: retried", host.pending() != null)
             connection.stop()
         }
+    }
+
+    @Test
+    fun rapidStartStopNeverRunsTwoLoopsAtOnce() = runTest(timeout = 15.seconds) {
+        val host = FakeHost(1)
+        val connection = connection(host)
+        repeat(5) {
+            connection.start()
+            connection.stop()
+        }
+        connection.start()
+        runCurrent()
+        val side = host.accept()
+        side.serveUntilSubscribed()
+        runCurrent()
+        assertNull("one live connection", host.pending())
+        connection.stop()
     }
 
     @Test

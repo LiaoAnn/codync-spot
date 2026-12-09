@@ -56,6 +56,35 @@ class DirectConnectorTest {
     }
 
     @Test
+    fun whenBothHandshakesFinishOnlyOneSessionLivesAndTheOtherSocketIsClosed() = runTest(timeout = 15.seconds) {
+        val host = FakeHost(1)
+        val urls = listOf("http://a.test:1", "http://b.test:2")
+        val connector = DirectConnector(FakeDialer(urls.associateWith { host }), timing)
+        val session = async { connector.connectTo(host, urls, backgroundScope) }
+        val sides = listOf(host.accept(), host.accept())
+        sides.forEach { it.handshake() }
+        val won = session.await()
+        runCurrent()
+        assertEquals("exactly one stays open", 1, sides.count { it.pipe.deviceClosed == null })
+        won.close()
+        runCurrent()
+        assertTrue(sides.all { it.pipe.deviceClosed != null })
+    }
+
+    @Test
+    fun cancellingMidRaceClosesEverySocket() = runTest(timeout = 15.seconds) {
+        val host = FakeHost(1)
+        val urls = listOf("http://a.test:1", "http://b.test:2")
+        val connector = DirectConnector(FakeDialer(urls.associateWith { host }), timing)
+        val session = async { connector.connectTo(host, urls, backgroundScope) }
+        val sides = listOf(host.accept(), host.accept())
+        sides.forEach { it.receiveWire() }
+        session.cancel()
+        runCurrent()
+        assertTrue(sides.all { it.pipe.deviceClosed != null })
+    }
+
+    @Test
     fun nothingAnsweringIsAnIOExceptionAndSilenceRunsOutAtTheRaceDeadline() = runTest(timeout = 15.seconds) {
         val host = FakeHost(1)
         assertTrue(DirectConnector(FakeDialer(emptyMap()), timing).failureTo(host, "http://a.test:1") is IOException)

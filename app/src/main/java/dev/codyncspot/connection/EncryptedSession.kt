@@ -151,10 +151,15 @@ internal class EncryptedSession(
         return Subscription(id, events)
     }
 
-    /** Stops [subscription] here and asks the host to end it. */
-    fun unsubscribe(subscription: Subscription) {
+    /** Stops [subscription] here and asks the host to end it, before anything sent after this. */
+    suspend fun unsubscribe(subscription: Subscription) {
         streams.remove(subscription.id)?.cancel()
-        cancelRemote(subscription.id)
+        send(
+            buildJsonObject {
+                put("id", subscription.id)
+                put("cancel", true)
+            },
+        )
     }
 
     /** Ends the session and closes its socket. */

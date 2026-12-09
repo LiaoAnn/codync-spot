@@ -137,7 +137,8 @@ private class OkHttpChannelSocket(
             reason: String,
         ) {
             ended(ChannelClosed(code))
-            webSocket.close(code, null)
+            // Echo the host's code; one OkHttp won't send (a reserved code such as 1005) gets a plain 1000.
+            if (runCatching { webSocket.close(code, null) }.isFailure) webSocket.close(ChannelSocket.NORMAL_CLOSE, null)
         }
 
         override fun onClosed(
@@ -172,7 +173,8 @@ private class OkHttpChannelSocket(
     override suspend fun receive(): String = incoming.receive()
 
     override fun close(code: Int) {
-        socket.cancel()
+        // Say why (4002, 4013…); OkHttp cancels the socket if the host doesn't answer the close in time.
+        if (!runCatching { socket.close(code, null) }.getOrDefault(false)) socket.cancel()
         incoming.cancel(CancellationException("Socket closed"))
         opened.cancel()
     }

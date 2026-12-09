@@ -20,16 +20,18 @@ import dev.codyncspot.roster.ReconnectPolicyImpl
 import dev.codyncspot.roster.RosterImpl
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import java.io.IOException
@@ -85,20 +87,39 @@ internal class HostConnectionImpl(
     private val target = HostTarget(host.id.computerId, host.signKey, host.urls)
     private var scope: CoroutineScope? = null
     private var job: Job? = null
+    private var lastRun: Job? = null
     private var generation = 0L
+
+    /** What to do after a connection attempt. */
+    private sealed interface Next {
+        /** Show [link], wait for the policy's delay, try again. */
+        data class Wait(
+            val link: HostLink,
+        ) : Next
+
+        /** Try again at once (4011, 4100). */
+        data object Now : Next
+
+        /** Show [link] and stop trying. */
+        data class Halt(
+            val link: HostLink,
+        ) : Next
+    }
 
     override fun start() {
         synchronized(lock) {
             if (job != null) return
-            val previous = scope
+            val previous = lastRun
             val current = CoroutineScope(context + SupervisorJob())
             val gen = ++generation
             scope = current
-            job = current.launch {
-                // A stopped run may still be finishing a step on another thread: never two on the roster at once.
-                previous?.coroutineContext?.get(Job)?.cancelAndJoin()
+            // Atomic, and joining without cancellation: a run stopped before it began still waits for the one before
+            // it, so however fast start and stop alternate, only one run ever touches the roster.
+            job = current.launch(start = CoroutineStart.ATOMIC) {
+                withContext(NonCancellable) { previous?.join() }
                 run(gen)
             }
+            lastRun = job
         }
     }
 
@@ -112,27 +133,35 @@ internal class HostConnectionImpl(
 
     private suspend fun run(gen: Long) {
         while (true) {
-            when (val outcome = attempt(gen)) {
-                CloseOutcome.Backoff -> {
-                    update(gen) { it.copy(link = HostLink.Offline) }
+            when (val next = attempt(gen)) {
+                is Next.Wait -> {
+                    update(gen) { it.copy(link = next.link) }
                     delay(policy.nextDelayMillis())
                 }
-                CloseOutcome.ReconnectNow -> update(gen) { it.copy(link = HostLink.Connecting) }
-                is CloseOutcome.Stop -> {
-                    update(gen) { it.copy(link = outcome.link) }
-                    synchronized(lock) { if (gen == generation) job = null }
+                Next.Now -> update(gen) { it.copy(link = HostLink.Connecting) }
+                is Next.Halt -> {
+                    synchronized(lock) {
+                        update(gen) { it.copy(link = next.link) }
+                        if (gen == generation) job = null
+                    }
                     return
                 }
             }
         }
     }
 
-    /** One connection, from the race to its end: what to do next. Any failure is mapped to a [CloseOutcome]. */
+    /** One connection, from the race to its end: what to do next. Every failure becomes a [Next]. */
     @Suppress("TooGenericExceptionCaught")
-    private suspend fun attempt(gen: Long): CloseOutcome =
+    private suspend fun attempt(gen: Long): Next =
         try {
             coroutineScope {
-                val session = connector.connect(target, deviceKey, pair = false, scope = this) { seen(gen) }
+                val session = try {
+                    connector.connect(target, deviceKey, pair = false, scope = this) { seen(gen) }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    return@coroutineScope beforeWelcome(error)
+                }
                 try {
                     policy.onConnected()
                     follow(session, gen)
@@ -143,8 +172,27 @@ internal class HostConnectionImpl(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            outcomeOf(error)
+            when (val outcome = outcomeOf(error)) {
+                CloseOutcome.Backoff -> Next.Wait(HostLink.Offline)
+                CloseOutcome.ReconnectNow -> Next.Now
+                is CloseOutcome.Stop -> Next.Halt(outcome.link)
+            }
         }
+
+    /**
+     * No connection was made. A `reject` or close before a verified `welcome` is unsigned: anyone at a stale address
+     * can send it. So it is shown, but the connection keeps trying with backoff (upstream keeps retrying a saved
+     * computer after a plain direct reject too). Only a welcome signed by another key stops it.
+     */
+    private fun beforeWelcome(error: Exception): Next {
+        val outcome = outcomeOf(error)
+        return when {
+            outcome is CloseOutcome.Stop && outcome.link == HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED) ->
+                Next.Halt(outcome.link)
+            outcome is CloseOutcome.Stop -> Next.Wait(outcome.link)
+            else -> Next.Wait(HostLink.Offline)
+        }
+    }
 
     /** `hello`, then the `events` subscription until it ends; never returns normally. */
     private suspend fun follow(
@@ -195,7 +243,7 @@ internal class HostConnectionImpl(
     private fun outcomeOf(error: Exception): CloseOutcome =
         when (error) {
             is ChannelClosed -> policy.onClose(error.code)
-            is HostRejected -> rejected(error)
+            is HostRejected -> error.closeCode?.let { sided(policy.onClose(it), error) } ?: CloseOutcome.Backoff
             is ProtocolException ->
                 when (error.kind) {
                     ProtocolException.Kind.IdentityChanged ->
@@ -206,17 +254,6 @@ internal class HostConnectionImpl(
             // An address that didn't answer, a timeout, an RPC error: wait, then try again.
             else -> CloseOutcome.Backoff
         }
-
-    private fun rejected(error: HostRejected): CloseOutcome {
-        val outcome = error.closeCode?.let(policy::onClose) ?: return CloseOutcome.Backoff
-        val link = (outcome as? CloseOutcome.Stop)?.link
-        // A host from before 2.58.1 says no version: it is the one to update (remote-relay section 6.2).
-        return if (link is HostLink.UpdateNeeded && error.hostVersion == null) {
-            CloseOutcome.Stop(HostLink.UpdateNeeded(UpdateSide.HOST))
-        } else {
-            outcome
-        }
-    }
 
     private fun seen(gen: Long) {
         val now = clock.nowMillis()
@@ -235,5 +272,15 @@ internal class HostConnectionImpl(
     private companion object {
         const val REKEY = 4011
         const val PROTOCOL_ERROR = 4002
+
+        /** A host from before 2.58.1 says no version: it is the one to update (remote-relay section 6.2). */
+        fun sided(
+            outcome: CloseOutcome,
+            error: HostRejected,
+        ): CloseOutcome {
+            val update = (outcome as? CloseOutcome.Stop)?.link is HostLink.UpdateNeeded
+            val hostSide = CloseOutcome.Stop(HostLink.UpdateNeeded(UpdateSide.HOST))
+            return if (update && error.hostVersion == null) hostSide else outcome
+        }
     }
 }

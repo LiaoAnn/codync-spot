@@ -71,6 +71,29 @@ class OkHttpSocketDialerTest {
         }
 
     @Test
+    fun aProtocolErrorsCloseCodeReachesTheHost() =
+        runBlocking {
+            val closed = java.util.concurrent.ArrayBlockingQueue<Int>(1)
+            server.enqueue(
+                MockResponse().withWebSocketUpgrade(
+                    object : WebSocketListener() {
+                        override fun onClosing(
+                            webSocket: WebSocket,
+                            code: Int,
+                            reason: String,
+                        ) {
+                            closed.offer(code)
+                            webSocket.close(code, null)
+                        }
+                    },
+                ),
+            )
+            val socket = OkHttpSocketDialer().dial(base())
+            socket.close(4002)
+            assertEquals(4002, closed.poll(5, TimeUnit.SECONDS))
+        }
+
+    @Test
     fun theHostsCloseCodeComesThrough() =
         runBlocking {
             server.enqueue(upgrade { it.close(4003, null) })

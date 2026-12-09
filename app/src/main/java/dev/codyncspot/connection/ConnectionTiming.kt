@@ -52,7 +52,7 @@ internal suspend fun <T> deadline(
 class HostRejected(
     val code: String?,
     val hostVersion: String?,
-) : IOException("The host turned the channel away (${code ?: "no code"})") {
+) : IOException("The host turned the channel away (${code?.takeIf { it in KNOWN } ?: "other"})") {
     /** The close code the host sends after this reject (upstream `RejectCode::close_code`); null if unknown. */
     val closeCode: Int?
         get() =
@@ -66,6 +66,16 @@ class HostRejected(
             }
 
     private companion object {
+        /** Only these reach a message: anything else the host sent stays out of logs. */
+        val KNOWN = setOf(
+            "unauthorized",
+            "revoked",
+            "leaseExpired",
+            "badSignature",
+            "unsupportedVersion",
+            "pairingClosed",
+            "rateLimited",
+        )
         const val UNAUTHORIZED = 4001
         const val REVOKED = 4003
         const val RATE_LIMITED = 4008

@@ -16,6 +16,7 @@ import dev.codyncspot.protocol.ProtocolException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -57,7 +58,7 @@ class PairerImpl(
             @Suppress("TooGenericExceptionCaught") // Every failure is a PairFailure; cancellation goes on up.
             val result = try {
                 val name = askToPair(parsed, target, deviceKey, onState)
-                PairResult.Paired(confirm(parsed, target, deviceKey, name))
+                PairResult.Paired(confirmPatiently(parsed, target, deviceKey, name))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -94,6 +95,26 @@ class PairerImpl(
                 session.close()
             }
         }
+
+    /**
+     * The host saved this device when it answered `pair`: a link that drops right then mustn't cost the pairing, so
+     * the confirmation is tried [CONFIRM_TRIES] times. Another key answering is never retried.
+     */
+    private suspend fun confirmPatiently(
+        link: PairingLink,
+        target: HostTarget,
+        deviceKey: DeviceKey,
+        name: String,
+    ): PairedHost {
+        repeat(CONFIRM_TRIES - 1) {
+            try {
+                return confirm(link, target, deviceKey, name)
+            } catch (_: ConfirmFailed) {
+                delay(CONFIRM_RETRY_MILLIS)
+            }
+        }
+        return confirm(link, target, deviceKey, name)
+    }
 
     /** After `4100`, a normal connection: the host must know this device now, and its `hello` names the computer. */
     private suspend fun confirm(
@@ -135,6 +156,8 @@ class PairerImpl(
     companion object {
         /** The name the computer shows for this device (the app's name, #11). */
         const val DEVICE_NAME = "Spot Bot"
+        internal const val CONFIRM_TRIES = 3
+        internal const val CONFIRM_RETRY_MILLIS = 2_000L
         private const val PLATFORM = "android"
         private const val FORBIDDEN = 403
         private const val BAD_REQUEST = 400
