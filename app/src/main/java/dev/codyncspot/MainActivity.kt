@@ -1,41 +1,77 @@
 package dev.codyncspot
 
 import android.app.Activity
-import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
 import android.view.WindowManager
-import android.widget.TextView
+import dev.codyncspot.model.PairingState
+import dev.codyncspot.model.SpotState
+import dev.codyncspot.ui.shell.SpotScreenView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class MainActivity : Activity() {
+    private val app get() = application as SpotApp
+    private lateinit var presentation: SpotPresentation
+    internal val screen: SpotScreenView get() = presentation.screen
+    private var visibleScope: CoroutineScope? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The Spot is a display: keep the screen on while this window is visible (#8). The flag ends
-        // with the window, so no WAKE_LOCK permission or wake lock is needed.
+        // Keep the display on only while its window exists (#8); no wake lock or permission.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContentView(
-            TextView(this).apply {
-                text = Greeting.TEXT
-                textSize = TEXT_SIZE_SP
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                setBackgroundColor(Color.BLACK)
-            },
-        )
+        presentation = app.createPresentation(this)
+        screen.setForeground(false)
+        screen.onForgetHost = { app.repository.forget(it) }
+        setContentView(screen)
         ImmersiveMode.apply(window)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (visibleScope != null) return
+        app.repository.start()
+        screen.setForeground(true)
+        visibleScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
+            scope.launch { app.repository.state.collect { render(it) } }
+        }
+    }
+
+    private fun render(state: SpotState) {
+        val expected = state.pairing
+        screen.onCancelPairing = {
+            // A delayed success callback must not cancel a newer pairing not yet collected by the UI.
+            // No generation exists in the contract: a different success object is conservatively left alone.
+            if (expected !is PairingState.Paired || app.repository.state.value.pairing === expected) {
+                app.repository.cancelPairing()
+            }
+        }
+        presentation.bind(state)
+    }
+
+    override fun onStop() {
+        screen.setForeground(false)
+        visibleScope?.cancel()
+        visibleScope = null
+        app.repository.stop()
+        super.onStop()
+    }
+
+    @Suppress("DEPRECATION") // targetSdk 30: let the shell consume back before platform navigation.
+    override fun onBackPressed() {
+        if (!screen.handleBack()) super.onBackPressed()
     }
 
     override fun onResume() {
         super.onResume()
+        app.pairingInbox.flush()
         ImmersiveMode.apply(window)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) ImmersiveMode.apply(window)
-    }
-
-    private companion object {
-        const val TEXT_SIZE_SP = 32f
     }
 }

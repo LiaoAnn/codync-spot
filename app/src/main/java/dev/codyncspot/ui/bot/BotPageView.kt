@@ -138,7 +138,7 @@ class BotPageView(
         characterSize = box.size
         val exact = MeasureSpec.makeMeasureSpec(box.size, MeasureSpec.EXACTLY)
         avatar.view.measure(exact, exact)
-        val left = Math.round(viewport.centerX - box.size / 2f)
+        val left = Math.round(measuredWidth / 2f - box.size / 2f)
         placed[avatar.view] = Rect(left, box.top, left + box.size, box.top + box.size)
     }
 
@@ -148,7 +148,7 @@ class BotPageView(
         bottom: Float,
     ): Float {
         val top = fit(bottom) { width -> measureAtMost(view, width) }
-        val left = Math.round(viewport.centerX - view.measuredWidth / 2f)
+        val left = Math.round(measuredWidth / 2f - view.measuredWidth / 2f)
         placed[view] = Rect(left, top.toInt(), left + view.measuredWidth, bottom.toInt())
         return top
     }
@@ -164,7 +164,7 @@ class BotPageView(
             nameView.measuredHeight.coerceAtLeast(if (hasDot) dotView.measuredHeight else 0)
         }
         val rowHeight = (bottom - top).toInt()
-        val rowLeft = Math.round(viewport.centerX - (dotWidth + nameView.measuredWidth) / 2f)
+        val rowLeft = Math.round(measuredWidth / 2f - (dotWidth + nameView.measuredWidth) / 2f)
         val nameTop = top.toInt() + (rowHeight - nameView.measuredHeight) / 2
         placed[nameView] = Rect(
             rowLeft + dotWidth, nameTop, rowLeft + dotWidth + nameView.measuredWidth,
