@@ -1,6 +1,6 @@
 # codync-spot
 
-自訂的 Codync Android client，給 Amazon Echo Spot（`rook`，LineageOS 18.1，API 30，32 位元，480×480 圓形螢幕）。
+**Spot Bot**：自訂的 Codync Android client，給 Amazon Echo Spot（`rook`，LineageOS 18.1，API 30，32 位元，480×480 圓形螢幕）。
 
 主機（WSL 或 Linux VM）上**不用**裝 Java / Gradle / adb。全部在 `.devcontainer`（docker compose）裡跑。
 
@@ -28,8 +28,10 @@
 - homelab 的 brain 每 2–3 分鐘查一次 Release，確認簽章是這把鑰匙、內容和說明檔一致，再經 Tailscale 用 adb 裝到 Spot
   （Spot 離線時等它回來再裝）。brain 端的說明、回退（`spot-deploy rollback`）和手動模式：homelab repo 的
   `.agents/skills/brain/spot-deploy.md`。
-- Spot 上有兩個 app：自動更新的正式版「Codync Spot」（`dev.codyncspot`），和 `./dev/install-spot` 裝的開發版
-  「Codync Spot (dev)」（`dev.codyncspot.dev`，debug 鑰匙）。兩個並存、互不影響。
+- Spot 上有兩個 app：自動更新的正式版「Spot Bot」（`dev.codyncspot`），和 `./dev/install-spot` 裝的開發版
+  「Spot Bot (dev)」（`dev.codyncspot.dev`，debug 鑰匙）。兩個並存、互不影響。
+- app 名稱不用 Codync（upstream 的 `TRADEMARK.md`，#26），但 brain 部署靠的名稱暫時不改：applicationId 和 package
+  `dev.codyncspot`、repo `codync-spot`、Release tag `spot-v<N>`。要改需要 homelab 配合（請轉交 Bob）。
 - 正式鑰匙不在 git：在 GitHub 環境 `spot-release` 的 secrets，和 brain 上的備份（homelab repo 的 secrets skill）。
 
 給 agent 的規則和所有指令：`AGENTS.md`。Spot 的 adb 設定：`device/rook/README.md`。

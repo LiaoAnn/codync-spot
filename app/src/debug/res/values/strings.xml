@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Debug builds show their own name, so the owner can tell them from the auto-deployed release app. -->
 <resources>
-    <string name="app_name">Codync Spot (dev)</string>
+    <string name="app_name">Spot Bot (dev)</string>
 </resources>
