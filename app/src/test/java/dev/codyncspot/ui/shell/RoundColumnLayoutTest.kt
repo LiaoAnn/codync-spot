@@ -30,5 +30,11 @@ class RoundColumnLayoutTest {
         column.layout(0, 0, 480, 480)
         assertTrue("every row keeps a width: ${rows.map { it.width }}", rows.all { it.width > 0 })
         assertTrue(column.isDropped(optional))
+        for ((above, below) in rows.zipWithNext()) {
+            assertTrue("mandatory rows overlap", below.top >= above.bottom)
+        }
+        for (row in rows) {
+            assertInsideCircle("mandatory row", row.left, row.top + 4, row.right, row.bottom + 4)
+        }
     }
 }

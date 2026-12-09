@@ -83,8 +83,9 @@ internal class FullScreenStateView(
         val gap = (BUTTON_GAP_DP * resources.displayMetrics.density).toInt()
         buttons.addView(secondary, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = gap })
         buttons.addView(primary, LinearLayout.LayoutParams(WRAP, WRAP))
+        addView(title)
         addOptional(avatar)
-        listOf(title, code, message).forEach { addView(it) }
+        listOf(code, message).forEach { addView(it) }
         addRigid(buttons)
         show(null)
     }

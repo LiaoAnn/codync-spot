@@ -174,6 +174,28 @@ class FullScreenStateViewTest {
         }
     }
 
+    @Test fun approvalUsesTheHeightOfTheCircleInsteadOfLeavingABottomVoid() {
+        val v = pairingView(PairingState.AwaitingApproval("我的電腦", "482913")).laidOut()
+        val buttons = v.primary.parent as View
+        assertTrue("button bottom ${buttons.bottom}", buttons.bottom >= 444)
+        assertTrue("title top ${v.title.top}", v.title.top <= 64)
+        val gaps = listOf(
+            v.code.top - v.title.bottom,
+            v.message.top - v.code.bottom,
+            buttons.top - v.message.bottom,
+        )
+        assertTrue("gaps $gaps", gaps.max() - gaps.min() <= 2)
+    }
+
+    @Test fun forgetActionsReachTheLowerArc() {
+        val v = view(ShellScreen.Forget(SpotFixtures.mine)).laidOut()
+        val box = Rect()
+        v.primary.getDrawingRect(box)
+        v.offsetDescendantRectToMyCoords(v.primary, box)
+        assertTrue("button bottom ${box.bottom}", box.bottom >= 416)
+        assertTrue("title top ${v.title.top}", v.title.top <= 64)
+    }
+
     @Test fun waitingForALinkDoesNotAnimateForever() {
         val v = pairingView(PairingState.WaitingForLink)
         assertTrue(v.avatar.contentDescription.contains("閒置"))
@@ -216,7 +238,17 @@ class FullScreenStateViewTest {
             box.offset(dx, dy)
             assertInsideCircle("$what: $part", box.left, box.top, box.right, box.bottom)
         }
+        val rows = (0 until v.childCount).map { v.getChildAt(it) }
+            .filter { it.visibility == View.VISIBLE && !v.isDropped(it) }
+        assertTrue("$what: required rows exist", rows.size >= 2)
+        assertEquals("$what: title is first", v.title, rows.first())
+        for ((above, below) in rows.zipWithNext()) {
+            assertTrue("$what: overlapping rows", below.top >= above.bottom + 11)
+        }
+        val gaps = rows.zipWithNext().map { (above, below) -> below.top - above.bottom }
+        assertTrue("$what: uneven gaps $gaps", gaps.max() - gaps.min() <= 2)
         for (text in visibleTexts(v)) {
+            assertTrue("$what: nonempty text box", text.width > 0 && text.height > 0)
             val shortenedName = text === v.title && text.contentDescription != null
             assertNotCut(text, ellipsisAllowed = shortenedName, what)
         }
