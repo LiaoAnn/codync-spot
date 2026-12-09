@@ -5,7 +5,9 @@ Amazon Echo Spot** (round 480×480 screen). It pairs with the owner's codync-hos
 does, and only **shows** things: the bot list and each bot's status. The UI is our own (bot list, one
 bot full screen, settings). The official Codync app is reference only.
 
-Read this whole file before you start. Skills in `.agents/skills/` have step-by-step guides.
+Read this whole file before you start. Skills in `.agents/skills/` have step-by-step guides:
+`round-screen-ui` (any screen or UI change), `codync-protocol` (talking to a codync-host),
+`android-debugging` (vendored from upstream, see its `SOURCE.md`), `spot-device` (the owner's real-Spot work).
 
 ## 1. Golden rules
 
@@ -21,35 +23,41 @@ Read this whole file before you start. Skills in `.agents/skills/` have step-by-
    subscription and the read calls behind them). Don't implement write features: no sending
    messages, no Allow/Reject of permissions, no terminal or screen, no creating, editing or deleting
    bots, threads or settings, no host admin. If a feature seems to need a write call, ask the owner.
-4. **One Spot, one user at a time.** Install / reboot / change settings only through
-   `./dev/install-spot` or inside `flock /locks/spot.lock …` (see skill `spot-device`).
+4. **The real Spot is the owner's.** Agents never install on, reboot, adb into or screenshot the real
+   device; they finish with tests and round screenshots and say what the owner should check. The
+   owner installs with `./dev/install-spot` (one install at a time, under the Spot lock: skill `spot-device`).
 5. **Ask the owner first** before: changing `minSdk`/`targetSdk`, adding big dependencies,
    changing the device scripts in `device/rook/`, creating repos, changing host/VM settings (`.wslconfig`, VM resources).
 6. **`./dev/check` must pass before every commit.** Fix code; don't silence rules without a reason
    written next to the suppression.
 7. **Don't patch upstream Codync.** If upstream behaves oddly, write down what you saw and report it.
 8. **Use the whole circle** (section 4b): no safe-area inset.
+9. **Don't install additional tools or skills yourself** (the `android` CLI, `android skills add …`,
+   `npx skills add …`, other plugins, SDK packages, global npm/pip packages), even when a skill
+   suggests it. Ask the maintainer; they add it to the image or to `.agents/skills/` in a PR.
 
 ## 2. Commands
 
-All work from the host *or* inside the container (they re-run themselves inside the container).
+Every script prints its usage with `--help`. They work on your own machine, inside the dev container,
+and on the shared dev pool (where they run in your sandbox through `wt-exec`; a Codync bot runs the
+same paths inside the sandbox with `worktree_exec`, e.g. `["./dev/test"]`, or `job_start` for long ones).
 
 | What | Command |
 |---|---|
-| Check this host can run everything | `./dev/doctor` |
-| Start this worktree's container | `./dev/up` (T3 runs it on worktree create; pool: `wt-up`) |
-| Stop it but keep it | `./dev/settle` (T3 runs it when a thread settles; pool: `wt-settle`) |
-| Shell / one command in the container | `./dev/shell` / `./dev/shell '<cmd>'` |
-| Build APK | `./dev/gradle :app:assembleDebug` |
-| Unit tests | `./dev/gradle :app:testDebugUnitTest` |
-| **Everything before commit** | `./dev/check` (detekt+ktlint, Android lint, tests incl. round screenshots, build) |
-| **Round screenshots** (no device) | `./dev/round-shots` — then open `screenshots/round/*.png` and look |
+| Build the debug APK | `./dev/build` → `app/build/outputs/apk/debug/app-debug.apk` |
+| Unit tests (incl. round screenshots) | `./dev/test` (one class: `./dev/test --tests 'dev.codyncspot.X'`) |
+| **Round 480×480 screenshots** | `./dev/round-shots` → open `screenshots/round/*.png` and look |
+| Lint (detekt + ktlint rules + Android lint) | `./dev/lint` |
 | Auto-fix formatting | `./dev/format` |
-| Install + launch on Spot | `./dev/install-spot` |
-| Screenshot of Spot | `./dev/screenshot [path.png]` — then look at the PNG |
-| adb (read-only things) | `./dev/adb <args>` |
-| Test Codync host | `./dev/testhost status / pair / approve <code> / fake-bot / token / logs` (`up` / `down`: own machine only) |
-| Remove this worktree's containers | `./dev/down` (pool: `wt-down`) |
+| **Everything before a commit** | `./dev/check` (lint + tests + build) |
+| Test Codync host | `./dev/testhost status / start / stop / restart / fake-bot / pair / approve <code> / token / logs` |
+| Start / stop-but-keep / remove this worktree's containers | `./dev/up` / `./dev/settle` / `./dev/down` (pool: `wt-up` / `wt-settle` / `wt-down`; t3 runs up and settle itself) |
+| Shell or one command in the container | `./dev/shell` / `./dev/shell '<cmd>'`; any Gradle task: `./dev/gradle <task>` |
+| Check a machine of your own can run all this | `./dev/doctor` |
+| **Owner only** (real Spot, machine on the tailnet) | `./dev/install-spot`, `./dev/screenshot`, `./dev/adb` |
+
+The toolchain is ready in every sandbox: JDK 21, Android SDK 37 and build-tools in the image; Gradle,
+its dependencies and Robolectric's Android jars in the shared Gradle cache. Nothing to set up.
 
 Agents that use the `devcontainer-exec` skill: the container has label
 `devcontainer.local_folder=<worktree path>`, user `dev`, workdir `/workspace`.
@@ -129,6 +137,13 @@ as much as possible. Content may run right up to the circle's edge; shape lists,
 the circle (wider in the middle, narrower near top and bottom) rather than shrinking everything into
 an inner square. Only what falls outside the circle (the frame's corners) is lost.
 
+**The system bars are hidden** while the app runs (immersive sticky: a swipe from the top or bottom
+edge shows the status or navigation bar for a moment). The layout uses the full frame and never pads
+for the bars. How to do it on API 29 and 30: skill `round-screen-ui`. Robolectric doesn't draw the
+bars, so only the owner's screenshot on the real Spot confirms it.
+
+Accessibility, motion and the per-state screenshot checklist: skill `round-screen-ui`.
+
 Check every UI change with `./dev/round-shots`: it renders each screen at 480×480 (API 30, round,
 mdpi) and paints everything outside the radius-240 circle black, with no inset. Open the PNGs and
 look: is anything important cut by the circle, and is space near the edge wasted?
@@ -143,11 +158,21 @@ look: is anything important cut by the circle, and is space near the edge wasted
 - No secrets in git. Pairing links, host tokens and keys stay out of commits, logs and screenshots.
 - Small commits. Message: what changed and why. Run `./dev/check` first.
 
-## 6. Done means
+## 6. Verify a change (done means)
 
-1. `./dev/check` passes.
-2. If the UI changed: `./dev/round-shots` and you looked at the images (add a test in
-   `RoundScreenshotTest` for a new screen or state). On a machine on the tailnet also
-   `./dev/install-spot` + `./dev/screenshot`; otherwise say the real-Spot check is left to the owner.
-3. If protocol code changed: unit tests with vectors + an end-to-end run against `./dev/testhost`.
-4. Report what you did, how you checked it, and what is not done.
+1. `./dev/check` passes (lint, unit tests, round screenshots, build).
+2. Behaviour change: a unit test that fails without your change.
+3. UI change: `./dev/round-shots`, open every PNG and go through the checklist in skill
+   `round-screen-ui` (add a test in `RoundScreenshotTest` for a new screen or state).
+4. Protocol change: unit tests with the upstream vectors + an end-to-end run against `./dev/testhost`.
+5. Report what you did, how you checked it (commands and their exit codes, the PNG paths), and what is
+   left for the owner on the real Spot (immersive mode, touch, speed).
+
+## 7. Work tracking (GitHub Issues)
+
+- Every feature or bug is a GitHub issue with acceptance criteria. Labels: `feature`, `bug`, `design`, `infra`.
+- An agent picks one issue and works on it in its own worktree (one t3 thread or bot worktree per issue).
+- The PR says `Fixes #N` for the issue it closes.
+- The PR holds the verification evidence: the commands you ran with their results (section 6) and the
+  round screenshots (attach the PNGs or describe each one).
+- Ideas found along the way become new issues (`gh issue create`); they don't go into this PR.

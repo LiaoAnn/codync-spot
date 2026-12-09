@@ -35,13 +35,13 @@ services:
     image: python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
     command: ["python3", "-u", "/opt/testhost/testhost.py"]
     init: true
-    tmpfs: [/data]
+    tmpfs: [/var/lib/codync-test]
     volumes:
       - ./testhost:/opt/testhost:ro
       - testhost-cache:/cache     # this worktree's download cache, checked on every start
     environment:
       # Same isolation env as upstream's test host (host/tests/common/src/lib.rs).
-      CODYNC_HOME: /data
+      CODYNC_HOME: /var/lib/codync-test/home   # wiped on every start; never a folder with mounts
       CODYNC_AGENT_CHECKS: "off"
       CODYNC_VAULT: folder
       CODYNC_AGENT_SHIMS: "off"

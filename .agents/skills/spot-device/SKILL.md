@@ -1,9 +1,11 @@
 ---
 name: spot-device
-description: Use when installing, launching, screenshotting, rebooting or debugging the app on the Echo Spot, or when adb to the Spot fails.
+description: Use when the owner installs, launches, screenshots, reboots or debugs the app on the real Echo Spot, or when adb to the Spot fails. Agents never touch the real device.
 ---
 
 # Working with the Echo Spot
+
+**Owner only.** Agents never install on, reboot, adb into or screenshot the real Spot (AGENTS.md rule 4).
 
 There is ONE Spot. Other threads may be using it. Take the lock for anything that changes it.
 Only from a machine on the tailnet: in the homelab's shared dev pool the Spot is out of reach (use

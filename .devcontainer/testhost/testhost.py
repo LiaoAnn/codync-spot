@@ -44,7 +44,7 @@ OPT = "/opt/codync"
 FAKE_AGENT = "/opt/fake_agent.py"
 BIN = os.path.join(OPT, "codync-host")
 
-HOME = os.environ.get("CODYNC_HOME", "/data")
+HOME = os.environ["CODYNC_HOME"]
 PORT = int(os.environ.get("PORT", "19222"))
 API = f"http://127.0.0.1:{PORT}"
 CLOUD = os.environ.get("CODYNC_TESTHOST_CLOUD", "off")
@@ -173,10 +173,7 @@ def start_host():
     with HOST_LOCK:
         if HOST["proc"] and HOST["proc"].poll() is None:
             return False
-        if os.path.isdir(HOME):
-            for name in os.listdir(HOME):  # wipe the last run: every start is a new, empty host
-                path = os.path.join(HOME, name)
-                shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+        wipe_home()
         os.makedirs(HOME, exist_ok=True)
         env = dict(os.environ, **({} if CLOUD == "on" else NO_CLOUD))
         proc = subprocess.Popen([BIN, "serve", "--bind", "0.0.0.0", "--port", str(PORT)],
@@ -184,6 +181,18 @@ def start_host():
         HOST["proc"] = proc
         threading.Thread(target=pump, args=(proc,), daemon=True).start()
         return True
+
+
+def wipe_home():
+    """Every start is a new, empty host: remove HOME, which must be a folder of our own with no mount
+    inside (the shared dev pool mounts read-only data folders into every container, under /data)."""
+    home = os.path.realpath(HOME)
+    with open("/proc/self/mounts") as f:
+        mounts = [line.split()[1] for line in f]
+    if any(m == home or m.startswith(home + "/") for m in mounts):
+        raise SystemExit(f"[testhost] refusing to wipe {home}: a mount point is inside it")
+    if os.path.isdir(home):
+        shutil.rmtree(home)
 
 
 def stop_host():
