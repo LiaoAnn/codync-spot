@@ -38,14 +38,15 @@ class OverviewGeometryTest {
     }
 
     private fun checkSpacing(plan: GridPlan) {
-        assertTrue("compact avatar cap", plan.avatarPx <= 128)
+        assertTrue("compact avatar cap", plan.avatarPx <= 120)
         plan.slots.zipWithNext().forEach { (a, b) ->
             if (a.top == b.top) {
-                assertEquals("avatar gap", 40f, b.centerX - a.centerX - plan.avatarPx, 0.01f)
+                assertEquals("avatar gap", OverviewGeometry.COL_GAP, b.centerX - a.centerX - plan.avatarPx, 0.01f)
                 assertTrue("cell gap >= 20", b.centerX - b.cellHalf - a.centerX - a.cellHalf >= 20f)
                 assertTrue("name span gap >= 20", b.labelLo - a.labelHi >= 20f)
             } else {
-                assertTrue("row gap >= 32", b.top - a.top - plan.cellHeight >= 32f)
+                // Design 2c (#68): 24 px between the name's ink box and the next row, 21 px from Android's taller box.
+                assertTrue("row gap >= 21", b.top - a.top - plan.cellHeight >= 21f)
             }
         }
     }

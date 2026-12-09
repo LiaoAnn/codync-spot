@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.util.TypedValue
 import android.view.View
 import dev.codyncspot.R
+import dev.codyncspot.ui.common.SpotType
 import kotlin.math.ceil
 
 /**
@@ -34,11 +35,12 @@ class PageIndicatorView(
     private val gap = DOT_GAP_DP * density
     private val ring = RING_DP * density
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint =
+    internal val textPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = context.getColor(R.color.spot_text)
             textAlign = Paint.Align.CENTER
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SP, res.displayMetrics)
+            typeface = SpotType.typeface()
         }
 
     init {
