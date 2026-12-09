@@ -40,7 +40,7 @@ fi
 if [ -z "${SPOT_SERIAL:-}" ] && [ -f "$ROOT/dev/spot.env" ]; then
   SPOT_SERIAL="$(sed -n 's/^SPOT_SERIAL=//p' "$ROOT/dev/spot.env" | tail -1)"
 fi
-SPOT_SERIAL="${SPOT_SERIAL:-}"
+export SPOT_SERIAL="${SPOT_SERIAL:-}"   # exported: ./dev/shell commands use it
 SPOT_LOCK=/locks/spot.lock
 
 # Host only: make sure the shared volumes exist.

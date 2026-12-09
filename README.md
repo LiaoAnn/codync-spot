@@ -20,4 +20,16 @@
 
 也可以用 VS Code「Reopen in Container」。
 
+## 版本怎麼到 Spot 上（自動更新）
+
+- main 每有一個 commit，GitHub Actions（`.github/workflows/spot-release.yml`）就跑測試、建出 release APK，
+  在 GitHub 環境 `spot-release`（只有 main 能用）裡用正式鑰匙簽章，發布成 GitHub Release `spot-v<versionCode>`
+  （附 `codync-spot-<versionCode>.apk` 和 `spot-release.json`）。簽章那一步不 checkout、不執行 repo 程式碼。
+- homelab 的 brain 每 2–3 分鐘查一次 Release，確認簽章是這把鑰匙、內容和說明檔一致，再經 Tailscale 用 adb 裝到 Spot
+  （Spot 離線時等它回來再裝）。brain 端的說明、回退（`spot-deploy rollback`）和手動模式：homelab repo 的
+  `.agents/skills/brain/spot-deploy.md`。
+- Spot 上有兩個 app：自動更新的正式版「Codync Spot」（`dev.codyncspot`），和 `./dev/install-spot` 裝的開發版
+  「Codync Spot (dev)」（`dev.codyncspot.dev`，debug 鑰匙）。兩個並存、互不影響。
+- 正式鑰匙不在 git：在 GitHub 環境 `spot-release` 的 secrets，和 brain 上的備份（homelab repo 的 secrets skill）。
+
 給 agent 的規則和所有指令：`AGENTS.md`。Spot 的 adb 設定：`device/rook/README.md`。

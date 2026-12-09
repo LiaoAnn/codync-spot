@@ -150,6 +150,12 @@ dev VM. The agent runs on the front machine, which has no Docker:
   **Bluetooth is unreliable**, **SELinux is permissive**.
 - adb: always on at the Spot's Tailscale address, port 5555, tailnet only (setup in `device/rook/`). Key auth never expires.
   The address is private: `SPOT_SERIAL` in the owner's untracked `dev/spot.env` (template `dev/spot.env.example`).
+- **Two apps on the Spot.** The release app `dev.codyncspot` ("Codync Spot") runs main: every merge to
+  main becomes a signed GitHub Release `spot-v<N>` (`.github/workflows/spot-release.yml`) that the
+  homelab's brain installs on its own within a few minutes. `./dev/install-spot` installs the debug app
+  `dev.codyncspot.dev` ("Codync Spot (dev)") next to it. Never uninstall or replace `dev.codyncspot`, and
+  never change the `spot-release` workflow, the GitHub environment `spot-release` or the versionCode
+  properties without the owner. Anything merged to main reaches the Spot: merge only what passed section 6.
 - Screen stays on while plugged in (`stay_on_while_plugged_in=1`): with the screen off, Wi-Fi doesn't
   reconnect after boot. Don't change it. The panel can get burn-in: avoid static bright UI for hours.
 - How the Spot was set up from stock, and how to redo it: `device/rook/RUNBOOK.md`. Only the owner runs it.
