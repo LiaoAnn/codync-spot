@@ -82,6 +82,22 @@ class OverviewScreenshotTest {
         shot("overview-3-bots", state)
     }
 
+    @Test fun twoBots() = countShot("overview-2-bots", 2)
+
+    @Test fun fewerBotsLargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        for (count in 1..3) countShot("overview-$count-bots-font-1.3", count)
+    }
+
+    private fun countShot(
+        name: String,
+        count: Int,
+    ) {
+        val bots = SpotFixtures.mineBots.take(count)
+        val state = SpotState(listOf(SpotFixtures.host(SpotFixtures.mine, bots)), SpotFixtures.twoHosts.pairing)
+        shot(name, state)
+    }
+
     @Test fun noBots() = shot("overview-0-bots", SpotFixtures.noBots)
 
     @Test fun connecting() = shot("overview-connecting", SpotFixtures.connecting)
@@ -109,9 +125,11 @@ class OverviewScreenshotTest {
         name: String,
         dx: Int,
         dy: Int,
+        count: Int = 4,
     ) {
         RuntimeEnvironment.setFontScale(1.3f)
-        val state = SpotFixtures.twoHosts
+        val bots = SpotFixtures.mineBots.take(count)
+        val state = SpotState(listOf(SpotFixtures.host(SpotFixtures.mine, bots)), SpotFixtures.twoHosts.pairing)
         val page =
             view(state).apply {
                 bind(state.overviewPages()[0])
@@ -130,6 +148,13 @@ class OverviewScreenshotTest {
     @Test fun burnInShiftUpLeftLargeFont() = shifted("overview-shift-up-left-font-1.3", -4, -4)
 
     @Test fun burnInShiftDownRightLargeFont() = shifted("overview-shift-down-right-font-1.3", 4, 4)
+
+    @Test fun fewerBotsBurnInShiftsLargeFont() {
+        for (count in 1..3) {
+            shifted("overview-$count-bots-shift-up-left-font-1.3", -4, -4, count)
+            shifted("overview-$count-bots-shift-down-right-font-1.3", 4, 4, count)
+        }
+    }
 
     private companion object {
         const val FRAME_MILLIS = 400L

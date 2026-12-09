@@ -83,10 +83,10 @@ internal object OverviewGeometry {
     const val MAX_AVATAR = 280
     const val EDGE = 2f
     const val LABEL_GAP = 4f
-    const val ROW_GAP = 8f
-    const val COL_GAP = 24f
+    const val ROW_GAP = 32f
+    const val COL_GAP = 56f
     const val MIN_LABEL = 120f
-    private const val CELL_GAP = 3f
+    private const val CELL_GAP = 16f
     private const val SINGLE_HALF = 170f
     private const val STEP = 2
 
