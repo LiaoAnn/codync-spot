@@ -56,8 +56,15 @@ class HostSelectorAppScreenshotTest {
             capture("menu-all-top")
             val menu = screen.selector.view as HostSelectorView
             if (state.hosts.size == 4) {
-                repeat(2) { menu.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null) }
+                repeat(state.hosts.size) {
+                    menu.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null)
+                }
                 idle(60)
+                assertEquals(
+                    "last host visible at the bottom",
+                    android.view.View.VISIBLE,
+                    menu.rows.last().visibility,
+                )
                 capture("menu-all-bottom")
             }
             menu.onSelected(HostFilter.Single(state.hosts.last().host.id))

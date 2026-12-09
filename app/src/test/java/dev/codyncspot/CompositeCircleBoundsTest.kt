@@ -142,13 +142,15 @@ class CompositeCircleBoundsTest {
                 screen.requestSelector()
                 idleNow()
                 offsets("selector/top/" + scale, screen)
-                repeat(2) {
+                repeat(state.hosts.size) {
                     screen.selector.view.performAccessibilityAction(
                         android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
                         null,
                     )
                     idleNow()
                 }
+                val menu = screen.selector.view as dev.codyncspot.ui.hostselector.HostSelectorView
+                assertEquals("last host visible at the bottom", View.VISIBLE, menu.rows.last().visibility)
                 offsets("selector/bottom/" + scale, screen)
             }
         }
