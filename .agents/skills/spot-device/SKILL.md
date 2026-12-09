@@ -13,7 +13,7 @@ Only from a machine on the tailnet: in the homelab's shared dev pool the Spot is
 
 Two apps: the release app `dev.codyncspot` runs main and is installed by the homelab's brain after
 each merge (never uninstall it); `./dev/install-spot` installs the debug app `dev.codyncspot.dev`
-("Codync Spot (dev)"). The commands below use the debug app; for the release app drop `.dev`.
+("Spot Bot (dev)"). The commands below use the debug app; for the release app drop `.dev`.
 
 ## Install and look
 ```sh
