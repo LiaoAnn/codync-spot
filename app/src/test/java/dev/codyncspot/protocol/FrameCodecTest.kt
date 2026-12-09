@@ -132,6 +132,7 @@ class FrameCodecTest {
         val device = device()
         assertEquals(ProtocolException.Kind.OutOfOrder, protocolKind { device.open(frames[1]) })
         assertFails<IllegalStateException> { device.open(frames[0]) }
+        assertFails<IllegalStateException> { device.seal(ByteArray(1)) }
     }
 
     @Test fun `frames go on the wire as t f with c and d`() {

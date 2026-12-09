@@ -57,6 +57,7 @@ class FrameCodec internal constructor(
     /** Splits a UTF-8 inner message into frames to send in order. Over [MAX_OUTBOUND] is refused. */
     @Synchronized
     fun seal(message: ByteArray): List<Frame> {
+        check(!failed) { "This connection already failed; reconnect" }
         require(message.size <= maxOutbound) { "Message is too large" }
         val count = maxOf(1, (message.size + CHUNK_SIZE - 1) / CHUNK_SIZE)
         if (sendCounter + count > FrameCrypto.MAX_COUNTER) {
