@@ -1,0 +1,16 @@
+<resources>
+    <string name="selector_all">全部</string>
+    <string name="selector_computer">電腦</string>
+    <string name="selector_empty">目前沒有可顯示的 bot</string>
+    <string name="selector_attention">⚠ %1$d 台需留意・%2$s</string>
+    <string name="selector_connected">已連線</string>
+    <string name="selector_loading">正在讀取電腦</string>
+    <string name="selector_offline">連不上</string>
+    <string name="selector_pairing">需重新配對</string>
+    <string name="selector_update">需更新</string>
+    <string name="selector_hint">長按電腦可忘記</string>
+    <string name="selector_forget">忘記 %1$s</string>
+    <string name="selector_duplicate">%1$s，電腦 %2$d</string>
+    <string name="selector_last_update">最後更新 %1$s</string>
+    <string name="selector_never_updated">尚無更新紀錄</string>
+</resources>

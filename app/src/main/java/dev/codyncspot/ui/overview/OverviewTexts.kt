@@ -65,6 +65,15 @@ internal class OverviewTexts(
                 }
         }
 
+    fun lastUpdate(lastSeenMillis: Long?): String = if (lastSeenMillis == null) {
+        text(R.string.selector_never_updated)
+    } else {
+        context.getString(
+            R.string.selector_last_update,
+            SimpleDateFormat("M/d HH:mm", Locale.ROOT).format(Date(lastSeenMillis)),
+        )
+    }
+
     private fun text(id: Int) = context.getString(id)
 
     private fun pairing(reason: PairingLoss) =
