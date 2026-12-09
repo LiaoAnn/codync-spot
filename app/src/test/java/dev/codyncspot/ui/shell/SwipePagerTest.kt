@@ -211,6 +211,36 @@ class SwipePagerTest {
         assertEquals(pager.currentIndex * 480, pager.scrollX)
     }
 
+    @Test fun tapCatchingAFreshSettleFinishesTheSwipeInsteadOfRevertingIt() {
+        setUp(3)
+        touch.swipe(400f, 240f, 220f, 240f, durationMs = 400)
+        touch.down(240f, 240f)
+        touch.up(240f, 240f, 30)
+        idle(SETTLE)
+        assertEquals(1, pager.currentIndex)
+        assertEquals(480, pager.scrollX)
+        assertEquals(listOf(1), selected)
+    }
+
+    @Test fun aPageTakingItsOwnGestureNeverLeavesThePagerBusy() {
+        setUp(3)
+        val page = page(0)
+        page.setOnTouchListener { v, event ->
+            if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) {
+                v.parent.requestDisallowInterceptTouchEvent(
+                    true,
+                )
+            }
+            false
+        }
+        touch.down(240f, 240f)
+        touch.move(100f, 240f)
+        touch.up(100f, 240f)
+        pager.setPagesShown(false)
+        pager.setPagesShown(true)
+        assertTrue(pager.isIdle)
+    }
+
     @Test fun pagerIsImportantForAccessibility() {
         setUp(3)
         assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES, pager.importantForAccessibility)

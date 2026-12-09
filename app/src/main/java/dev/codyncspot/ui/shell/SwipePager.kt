@@ -66,6 +66,7 @@ class SwipePager(
     private var downY = 0f
     private var dragStartScroll = 0
     private var touching = false
+    private var caught = false
     private var settle: ValueAnimator? = null
 
     private enum class Mode { NONE, HORIZONTAL, VERTICAL, DROPPED }
@@ -216,6 +217,18 @@ class SwipePager(
         if (changed && settle == null && mode != Mode.HORIZONTAL) scrollTo(currentIndex * w, 0)
     }
 
+    /** Sees every event, also when a page disallowed intercepting: the gesture's end always clears its state. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val handled = super.dispatchTouchEvent(event)
+        val end = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+        if (end && touching) {
+            touching = false
+            if (mode == Mode.DROPPED) endTracking()
+            notifyIfIdle()
+        }
+        return handled
+    }
+
     override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
         track(event)
         when (event.actionMasked) {
@@ -226,6 +239,7 @@ class SwipePager(
                 if (running != null) {
                     settle = null
                     mode = Mode.HORIZONTAL
+                    caught = true
                     running.cancel()
                 }
             }
@@ -272,6 +286,7 @@ class SwipePager(
         dragStartScroll = scrollX
         mode = Mode.NONE
         touching = true
+        caught = false
     }
 
     private fun decide(event: MotionEvent) {
@@ -309,7 +324,9 @@ class SwipePager(
         val vy = tracker?.yVelocity ?: 0f
         when (mode) {
             Mode.HORIZONTAL -> {
-                val target = releaseTarget(vx)
+                // A tap that only caught the settle finishes it, never reverts the swipe the user just made.
+                val tapped = caught && hypot(event.x - downX, event.y - downY) <= slop
+                val target = if (tapped) currentIndex else releaseTarget(vx)
                 endTracking()
                 settleTo(target, userChange = target != currentIndex)
             }

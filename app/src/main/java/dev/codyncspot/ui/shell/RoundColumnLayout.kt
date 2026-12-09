@@ -86,6 +86,7 @@ internal open class RoundColumnLayout(
 
     private fun fits(column: List<View>) =
         totalHeight(column) <= 2 * (circle.radius - edgePx) &&
+            column.all { (assigned[it] ?: 0f) > 0f } &&
             column.filter { it in rigid }.all { (natural[it] ?: 0) <= (assigned[it] ?: 0f) }
 
     private fun totalHeight(column: List<View>) = column.sumOf { it.measuredHeight } + gapPx * max(column.size - 1, 0)
