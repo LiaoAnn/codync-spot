@@ -1,12 +1,10 @@
 package dev.codyncspot.ui.shell
 
 import android.content.Context
-import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import dev.codyncspot.R
 import dev.codyncspot.data.Clock
@@ -113,6 +111,10 @@ class SpotScreenView internal constructor(
             updateIndicator()
         }
         botPager.onSwipeDown = { backToOverview() }
+        botPager.setAccessibilityAction(
+            R.id.shell_action_back_to_overview,
+            context.getString(R.string.shell_action_back_to_overview),
+        ) { backToOverview() }
         overviewPager.onSettled = { burnInSettled() }
         botPager.onSettled = { burnInSettled() }
         overlay.onCancel = { cancelPairing() }
@@ -244,17 +246,11 @@ class SpotScreenView internal constructor(
     // Pairing: a new Paired starts a 2 s monotonic deadline that survives re-binds and hidden time.
     private fun trackPairing(pairing: PairingState) {
         if (pairing == lastPairing) return
-        val wasPaired = lastPairing is PairingState.Paired
         lastPairing = pairing
         if (pairing == PairingState.Idle) dismissedPairing = null
         scheduler.remove(pairedTimeout)
-        if (pairing is PairingState.Paired && !wasPaired) {
-            pairedDeadline = scheduler.nowMonotonicMillis() + PAIRED_MS
-            pairedDone = false
-        } else if (pairing !is PairingState.Paired) {
-            pairedDeadline = null
-            pairedDone = false
-        }
+        pairedDone = false
+        pairedDeadline = if (pairing is PairingState.Paired) scheduler.nowMonotonicMillis() + PAIRED_MS else null
     }
 
     private fun pairedTick() {
@@ -262,9 +258,11 @@ class SpotScreenView internal constructor(
         if (scheduler.nowMonotonicMillis() >= deadline) finishPaired() else schedulePaired()
     }
 
+    /** The success screen is done (2 s or back): tell the repository too, so a new view doesn't show it again. */
     private fun finishPaired() {
         scheduler.remove(pairedTimeout)
         pairedDone = true
+        onCancelPairing()
         render()
     }
 
@@ -358,12 +356,15 @@ class SpotScreenView internal constructor(
 
     private fun burnInTick() {
         if (!gateOpen) return
-        if (overviewPager.isIdle && botPager.isIdle) burnInApply(currentCycle()) else burnDeferred = true
+        if (touchIdle()) burnInApply(currentCycle()) else burnDeferred = true
         scheduleBurnIn()
     }
 
+    /** Moving the screen under a finger shifts its touch points past the slop: wait until it lifts. */
+    private fun touchIdle() = !fingerDown && overviewPager.isIdle && botPager.isIdle
+
     private fun burnInSettled() {
-        if (burnDeferred && gateOpen) burnInApply(currentCycle())
+        if (burnDeferred && gateOpen && touchIdle()) burnInApply(currentCycle())
     }
 
     private fun burnInApply(cycle: Long) {
@@ -394,7 +395,7 @@ class SpotScreenView internal constructor(
         val cx = w / 2f - dx
         val cy = h / 2f - dy
         val r = min(w, h) / 2f
-        val contentBottom = placeIndicator(cx, cy, r)
+        val contentBottom = placeIndicator(w, h, r)
         val viewport = RoundViewport(cx, cy, r, contentBottom)
         overviewPager.setViewport(viewport)
         botPager.setViewport(viewport)
@@ -406,20 +407,24 @@ class SpotScreenView internal constructor(
     }
 
     /** Puts the indicator as low as its whole box fits in the circle; returns where page content has to end. */
+    /**
+     * Puts the indicator at its nominal place: centred, as low as its whole box fits with [BURN_IN_ROOM] left for the
+     * burn-in shift, so the shift really moves it on screen and its corners stay inside the circle at any offset.
+     * Returns where page content has to end (the indicator's measured top, not a fixed band).
+     */
     private fun placeIndicator(
-        cx: Float,
-        cy: Float,
+        w: Int,
+        h: Int,
         r: Float,
     ): Float {
-        if (indicator.visibility == GONE) return cy + r
+        if (indicator.visibility == GONE) return h / 2f + r
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         indicator.measure(unspecified, unspecified)
         val half = indicator.measuredWidth / 2f
-        val reach = r - INDICATOR_EDGE
-        val bottom = cy + sqrt(reach * reach - half * half)
-        val top = (bottom - indicator.measuredHeight).toInt()
+        val reach = r - INDICATOR_EDGE - BURN_IN_ROOM
+        val top = (h / 2f + sqrt(reach * reach - half * half) - indicator.measuredHeight).toInt()
         val lp = indicator.layoutParams as FrameLayout.LayoutParams
-        val left = (cx - half).toInt()
+        val left = (w / 2f - half).toInt()
         if (lp.leftMargin != left || lp.topMargin != top) {
             lp.leftMargin = left
             lp.topMargin = top
@@ -453,7 +458,10 @@ class SpotScreenView internal constructor(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> fingerDown = false
         }
         val handled = super.dispatchTouchEvent(event)
-        if (!fingerDown) stealGesture = false
+        if (!fingerDown) {
+            stealGesture = false
+            burnInSettled()
+        }
         return handled
     }
 
@@ -487,34 +495,14 @@ class SpotScreenView internal constructor(
         if (ready) updateGate()
     }
 
-    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
-        super.onInitializeAccessibilityNodeInfo(info)
-        if (route is ShellRoute.Bot && overlay.screen == null) {
-            info.addAction(
-                AccessibilityNodeInfo.AccessibilityAction(
-                    R.id.shell_action_back_to_overview,
-                    context.getString(R.string.shell_action_back_to_overview),
-                ),
-            )
-        }
-    }
-
-    override fun performAccessibilityAction(
-        action: Int,
-        arguments: Bundle?,
-    ): Boolean {
-        if (action == R.id.shell_action_back_to_overview && route is ShellRoute.Bot && overlay.screen == null) {
-            backToOverview()
-            return true
-        }
-        return super.performAccessibilityAction(action, arguments)
-    }
-
     private companion object {
         const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
         const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
         const val PAIRED_MS = 2_000L
         const val INDICATOR_EDGE = 6f
         const val INDICATOR_GAP = 4f
+
+        /** The indicator's corner may move this far (±4 px both ways), so its nominal place leaves the room. */
+        const val BURN_IN_ROOM = 6f
     }
 }

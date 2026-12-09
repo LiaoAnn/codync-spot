@@ -119,20 +119,6 @@ class SpotScreenViewTest {
         assertFalse(view.handleBack())
     }
 
-    @Test fun accessibilityBackToOverviewExistsOnlyOnABotPage() {
-        val view = shown()
-        fun actions() = AccessibilityNodeInfo.obtain().also {
-            view.onInitializeAccessibilityNodeInfo(
-                it,
-            )
-        }.actionList.map { it.id }
-        assertFalse(R.id.shell_action_back_to_overview in actions())
-        view.tapBot(0, 1)
-        assertTrue(R.id.shell_action_back_to_overview in actions())
-        assertTrue(view.performAccessibilityAction(R.id.shell_action_back_to_overview, null))
-        assertEquals(ShellRoute.Overview(0, mine.id, 0), view.route)
-    }
-
     @Test fun listChangesKeepTheSameBotAndRemovedBotGoesToANeighbour() {
         val view = shown()
         view.tapBot(0, 2)
@@ -153,6 +139,134 @@ class SpotScreenViewTest {
         assertEquals(ShellRoute.Overview(0, mine.id, 0), view.route)
         assertEquals(View.GONE, view.botPager.visibility)
     }
+
+    @Test fun aRosterUpdateMidDragNeitherSnapsBackNorCutsTheSettle() {
+        val view = shown()
+        idle(FRAME_SETTLE_MS)
+        val t = Touch(view)
+        t.swipe(400f, 240f, 250f, 240f, durationMs = 300, release = false)
+        val scroll = view.overviewPager.scrollX
+        assertTrue(scroll > 100)
+        view.bind(two)
+        assertEquals(scroll, view.overviewPager.scrollX)
+        t.move(200f, 240f)
+        t.up(200f, 240f)
+        view.bind(two)
+        assertFalse("settle keeps running", view.overviewPager.isIdle)
+        idle(300)
+        assertEquals(1, view.overviewPager.currentIndex)
+        assertEquals(ShellRoute.Overview(1, mine.id, 1), view.route)
+    }
+
+    @Test fun aRosterShiftMidDragKeepsTheSameBotUnderTheFinger() {
+        val view = shown()
+        view.openBot(key("m-review"))
+        idle(FRAME_SETTLE_MS)
+        val t = Touch(view)
+        t.swipe(400f, 240f, 200f, 240f, durationMs = 300, release = false)
+        val pinned = SpotFixtures.bot(mine, "m-new", "新來的", pinned = true)
+        view.bind(SpotState(listOf(host(mine, listOf(pinned) + mineBots), host(work, workBots)), PairingState.Idle))
+        assertEquals(3 * 480 + 200, view.botPager.scrollX)
+        t.move(190f, 240f)
+        t.up(190f, 240f)
+        idle(300)
+        assertEquals(ShellRoute.Bot(key("m-ops")), view.route)
+    }
+
+    @Test fun routeSwitchMidDragDropsTheGesture() {
+        val view = shown()
+        view.openBot(key("w-review"))
+        idle(FRAME_SETTLE_MS)
+        val t = Touch(view)
+        t.swipe(400f, 240f, 300f, 240f, durationMs = 300, release = false)
+        view.bind(SpotState(listOf(host(mine, mineBots), host(work, emptyList())), PairingState.Idle))
+        t.move(100f, 240f)
+        t.up(100f, 240f)
+        idle(300)
+        assertEquals(ShellRoute.Overview(2, work.id, 0), view.route)
+        assertEquals(0, view.botPager.childCount)
+    }
+
+    @Test fun aFullScreenOpeningMidDragEndsTheDrag() {
+        val view = shown()
+        idle(FRAME_SETTLE_MS)
+        val t = Touch(view)
+        t.swipe(400f, 240f, 300f, 240f, durationMs = 300, release = false)
+        view.bind(two.copy(pairing = PairingState.Contacting("我的電腦")))
+        t.move(50f, 240f)
+        t.up(50f, 240f)
+        idle(300)
+        assertEquals(0, view.overviewPager.currentIndex)
+        assertEquals(ShellRoute.Overview(0, mine.id, 0), view.route)
+    }
+
+    @Test fun aFullScreenOpeningMidSwipeDownKeepsTheBotPage() {
+        val view = shown()
+        view.openBot(key("m-lead"))
+        idle(FRAME_SETTLE_MS)
+        val t = Touch(view)
+        t.swipe(240f, 100f, 240f, 160f, durationMs = 100, release = false)
+        view.bind(two.copy(pairing = PairingState.Contacting("我的電腦")))
+        t.move(240f, 400f)
+        t.up(240f, 400f)
+        assertEquals(ShellRoute.Bot(key("m-lead")), view.route)
+    }
+
+    @Test fun burnInWaitsWhileAFingerRestsOnTheScreen() {
+        val view = shown()
+        idle(FRAME_SETTLE_MS)
+        val before = view.targetOffset
+        val t = Touch(view)
+        t.down(240f, 240f)
+        scheduler.advance(BurnIn.PERIOD_MS)
+        assertEquals(before, view.targetOffset)
+        t.up(240f, 240f)
+        assertNotEquals(before, view.targetOffset)
+    }
+
+    @Test fun burnInReallyMovesTheFullScreenAndTheIndicatorOnScreen() {
+        val unpaired = shown(SpotFixtures.unpaired)
+        val title0 = unpaired.overlay.title.screenAt()
+        unpaired.applyBurnIn(4, -4)
+        idle(FRAME_SETTLE_MS)
+        val title1 = unpaired.overlay.title.screenAt()
+        assertEquals("the column keeps its own centre, so it moves with the screen", title0.first + 4, title1.first)
+        assertTrue(
+            "and moves up (rows may re-wrap to the moved circle): $title0 -> $title1",
+            title1.second < title0.second,
+        )
+
+        val paged = shown()
+        paged.applyBurnIn(0, 0)
+        idle(FRAME_SETTLE_MS)
+        val dots0 = paged.indicator.screenAt()
+        paged.applyBurnIn(-4, 4)
+        idle(FRAME_SETTLE_MS)
+        assertEquals(
+            "ty=${paged.getChildAt(
+                0,
+            ).translationY} top=${paged.indicator.top} h=${paged.height} off=${paged.committedOffset}",
+            dots0.first - 4 to dots0.second + 4,
+            paged.indicator.screenAt(),
+        )
+    }
+
+    @Test fun theSuccessScreenEndingClearsThePairingInTheRepository() {
+        shown(two.copy(pairing = PairingState.Paired("我的電腦")))
+        scheduler.advance(2_000)
+        assertEquals(1, cancels.size)
+    }
+
+    @Test fun backOnABotPageIsAnAccessibilityActionOfThePager() {
+        val view = shown()
+        view.openBot(key("m-lead"))
+        val info = AccessibilityNodeInfo.obtain().also { view.botPager.onInitializeAccessibilityNodeInfo(it) }
+        assertTrue(info.actionList.any { it.id == R.id.shell_action_back_to_overview && it.label == "回到總覽" })
+        assertTrue(view.botPager.performAccessibilityAction(R.id.shell_action_back_to_overview, null))
+        assertTrue(view.route is ShellRoute.Overview)
+    }
+
+    private fun View.screenAt(): Pair<Int, Int> = IntArray(2).also { getLocationInWindow(it) }.let { it[0] to it[1] }
 
     @Test fun everyBindRebindsTheLivePages() {
         val view = shown()
@@ -308,6 +422,16 @@ class SpotScreenViewTest {
         view.bind(two.copy(pairing = PairingState.Paired("我的電腦")))
         assertEquals(ShellScreen.Pairing(PairingState.Paired("我的電腦")), view.overlay.screen)
         scheduler.advance(2_000)
+        assertNull(view.overlay.screen)
+    }
+
+    @Test fun anotherHostPairedRightAfterwardsGetsItsOwnTwoSeconds() {
+        val view = shown(two.copy(pairing = PairingState.Paired("我的電腦")))
+        scheduler.advance(1_500)
+        view.bind(two.copy(pairing = PairingState.Paired("公司電腦")))
+        scheduler.advance(1_000)
+        assertEquals(ShellScreen.Pairing(PairingState.Paired("公司電腦")), view.overlay.screen)
+        scheduler.advance(1_000)
         assertNull(view.overlay.screen)
     }
 

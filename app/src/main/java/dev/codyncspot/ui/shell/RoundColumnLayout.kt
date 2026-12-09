@@ -27,7 +27,7 @@ internal open class RoundColumnLayout(
     private val tops = HashMap<View, Int>()
     private val dropped = mutableSetOf<View>()
 
-    /** The visible circle in this view's own pixels. */
+    /** The visible circle in this view's own pixels (burn-in moves it); it bounds rows, never centres them. */
     fun setCircle(
         centerX: Float,
         centerY: Float,
@@ -51,6 +51,9 @@ internal open class RoundColumnLayout(
     }
 
     internal fun isDropped(view: View) = view in dropped
+
+    private val anchorX: Float get() = measuredWidth / 2f
+    private val anchorY: Float get() = measuredHeight / 2f
 
     override fun onMeasure(
         widthMeasureSpec: Int,
@@ -87,17 +90,22 @@ internal open class RoundColumnLayout(
 
     private fun totalHeight(column: List<View>) = column.sumOf { it.measuredHeight } + gapPx * max(column.size - 1, 0)
 
-    /** Measures [column] at the chord widths of where each child lands, a few rounds until the heights settle. */
+    /**
+     * Measures [column] at the chord widths of where each child lands, a few rounds until the heights settle. The
+     * column stays centred on this view's own centre (its nominal anchor, which the burn-in shift moves on screen); the
+     * moved circle only limits how wide each row may be there.
+     */
     private fun layoutColumn(column: List<View>) {
         val r = circle.radius - edgePx
-        val widths = column.associateWith { 2 * r }.toMutableMap()
+        val sideways = abs(anchorX - circle.centerX)
+        val widths = column.associateWith { 2 * (r - sideways) }.toMutableMap()
         repeat(ROUNDS) {
             column.forEach { measureAt(it, widths.getValue(it)) }
-            var y = circle.centerY - totalHeight(column) / 2
+            var y = anchorY - totalHeight(column) / 2
             for (child in column) {
                 val h = child.measuredHeight
                 val far = max(abs(y - circle.centerY), abs(y + h - circle.centerY))
-                widths[child] = if (far >= r) 0f else 2 * sqrt(r * r - far * far)
+                widths[child] = if (far >= r) 0f else (2 * (sqrt(r * r - far * far) - sideways)).coerceAtLeast(0f)
                 tops[child] = ceil(y).toInt()
                 y += h + gapPx
             }
@@ -129,7 +137,7 @@ internal open class RoundColumnLayout(
                 child.layout(0, 0, 0, 0)
                 continue
             }
-            val left = (circle.centerX - child.measuredWidth / 2f).toInt()
+            val left = (anchorX - child.measuredWidth / 2f).toInt()
             val top = tops[child] ?: 0
             child.layout(left, top, left + child.measuredWidth, top + child.measuredHeight)
         }

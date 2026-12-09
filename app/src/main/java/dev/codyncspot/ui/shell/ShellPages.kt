@@ -22,8 +22,12 @@ interface ShellPage {
     /**
      * Where the visible circle is, in this page's own pixels: centre, radius, and the bottom of the page's content
      * (the page indicator sits below it). The shell moves the whole screen a few px against burn-in, so the centre
-     * is `(240 - dx, 240 - dy)` for a 480 px page; the page lays its content out for that circle in its next
-     * measure/layout and never moves itself. The shell calls this before the page's measure.
+     * is `(240 - dx, 240 - dy)` for a 480 px page.
+     *
+     * Contract: store the values and call `requestLayout()` when they change (the shell relies on it to get the page
+     * measured again in the same pass). Keep the content anchored where it always is in the page (its nominal place,
+     * which the shell's shift moves on screen); use the circle only to limit widths and how far up or down rows may
+     * go. Never re-centre content on the passed centre (that would cancel the shift) and never translate the page.
      */
     fun setRoundViewport(
         circleCenterXInPagePx: Float,

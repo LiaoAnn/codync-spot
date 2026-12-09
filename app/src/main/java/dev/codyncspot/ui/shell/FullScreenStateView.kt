@@ -3,12 +3,14 @@
 // Ported and modified: Android Views shaped to the Spot's round screen, Spot strings, two-button forget confirmation.
 package dev.codyncspot.ui.shell
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -72,7 +74,6 @@ internal class FullScreenStateView(
 
     init {
         setBackgroundColor(context.getColor(R.color.spot_background))
-        isClickable = true
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         avatar.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -101,6 +102,10 @@ internal class FullScreenStateView(
         accessibilityPaneTitle = if (screen == null) null else title.text
     }
 
+    /** The backdrop swallows every touch (nothing reaches the pages beneath) without being a button itself. */
+    @SuppressLint("ClickableViewAccessibility") // No click action: it only blocks touches; the buttons are the actions.
+    override fun onTouchEvent(event: MotionEvent): Boolean = true
+
     /** Lets the character move (only while the screen is really visible to the user). */
     fun setAnimating(on: Boolean) = avatar.setAnimating(on)
 
@@ -117,7 +122,8 @@ internal class FullScreenStateView(
     private fun pairing(state: PairingState) {
         when (state) {
             PairingState.Idle, PairingState.WaitingForLink -> {
-                character(BotStatus.WORKING)
+                // Can last indefinitely: a still character, no endless animation.
+                character(BotStatus.IDLE)
                 parts(
                     context.getString(R.string.shell_waiting_title),
                     null,
@@ -230,7 +236,7 @@ internal class FullScreenStateView(
     }
 
     private fun button(filled: Boolean) =
-        TextView(context).apply {
+        ShellButton(context).apply {
             val density = resources.displayMetrics.density
             setTextSize(TypedValue.COMPLEX_UNIT_SP, BUTTON_SP)
             typeface = Typeface.DEFAULT_BOLD
@@ -322,4 +328,11 @@ internal class FullScreenStateView(
                     R.string.shell_failed_already_title to R.string.shell_failed_already_message
             }
     }
+}
+
+/** A word button: a TextView that accessibility services announce as a button. */
+internal class ShellButton(
+    context: Context,
+) : TextView(context) {
+    override fun getAccessibilityClassName(): CharSequence = android.widget.Button::class.java.name
 }

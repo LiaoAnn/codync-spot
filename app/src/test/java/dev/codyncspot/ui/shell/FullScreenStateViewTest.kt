@@ -166,6 +166,26 @@ class FullScreenStateViewTest {
         }
     }
 
+    @Test fun theColumnKeepsItsNominalCentreSoBurnInReallyMovesIt() {
+        for ((dx, dy) in OFFSETS) {
+            val v = view(ShellScreen.Forget(SpotFixtures.mine)).laidOut(dx, dy)
+            val centre = v.title.left + v.title.width / 2f
+            assertEquals("title centre in the view at ($dx,$dy)", 240f, centre, 1f)
+        }
+    }
+
+    @Test fun waitingForALinkDoesNotAnimateForever() {
+        val v = pairingView(PairingState.WaitingForLink)
+        assertTrue(v.avatar.contentDescription.contains("閒置"))
+    }
+
+    @Test fun buttonsAreButtonsForAccessibilityAndTheBackdropIsNot() {
+        val v = view(ShellScreen.Forget(SpotFixtures.mine))
+        assertEquals(android.widget.Button::class.java.name, v.primary.accessibilityClassName)
+        assertEquals(android.widget.Button::class.java.name, v.secondary.accessibilityClassName)
+        assertFalse(v.isClickable)
+    }
+
     @Test fun buttonsAreAtLeast64AtFontScaleOnePointThree() {
         RuntimeEnvironment.setFontScale(1.3f)
         val v = view(ShellScreen.Forget(SpotFixtures.longHost)).laidOut(4, 4)

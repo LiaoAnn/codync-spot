@@ -65,9 +65,28 @@ class SwipePager(
     private var downX = 0f
     private var downY = 0f
     private var dragStartScroll = 0
+    private var touching = false
     private var settle: ValueAnimator? = null
 
     private enum class Mode { NONE, HORIZONTAL, VERTICAL, DROPPED }
+
+    private var extraAction: AccessibilityNodeInfo.AccessibilityAction? = null
+    private var extraRun: (() -> Unit)? = null
+
+    init {
+        // Like androidx's ViewPager: services that skip "not important" views still get the scroll actions.
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+    }
+
+    /** One more named accessibility action on the pager (the bot pages' "回到總覽"); null [run] removes it. */
+    fun setAccessibilityAction(
+        id: Int,
+        label: CharSequence,
+        run: (() -> Unit)?,
+    ) {
+        extraAction = run?.let { AccessibilityNodeInfo.AccessibilityAction(id, label) }
+        extraRun = run
+    }
 
     private val count: Int get() = adapter?.count ?: 0
     private val pageWidth: Int get() = if (width > 0) width else SIZE_FALLBACK
@@ -85,8 +104,25 @@ class SwipePager(
         updateActive()
     }
 
-    /** Rebinds the live pages after the adapter's data changed and shows [index] (clamped). */
+    /**
+     * Rebinds the live pages after the adapter's data changed and shows [index] (clamped). A drag or settle on the same
+     * page carries on: a roster push mid-gesture must not snap the page back.
+     */
     fun refresh(index: Int = currentIndex) {
+        val target = index.coerceIn(0, maxOf(count - 1, 0))
+        val shift = (target - currentIndex) * pageWidth
+        val dragging = mode == Mode.HORIZONTAL && settle == null
+        if (dragging || (settle != null && shift == 0)) {
+            // The same page moved to [target] (e.g. a bot pinned before it): keep it under the finger.
+            currentIndex = target
+            populate(rebind = true)
+            if (shift != 0) {
+                dragStartScroll += shift
+                scrollTo(scrollX + shift, 0)
+            }
+            updateActive()
+            return
+        }
         finishSettle()
         currentIndex = index.coerceIn(0, maxOf(count - 1, 0))
         populate(rebind = true)
@@ -185,15 +221,20 @@ class SwipePager(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 startGesture(event)
-                if (settle != null) {
-                    settle?.cancel()
+                // A finger landing during the settle catches the page where it is and drags it from there.
+                val running = settle
+                if (running != null) {
                     settle = null
                     mode = Mode.HORIZONTAL
+                    running.cancel()
                 }
             }
             MotionEvent.ACTION_POINTER_DOWN -> drop()
             MotionEvent.ACTION_MOVE -> if (mode == Mode.NONE) decide(event)
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> endTracking()
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                touching = false
+                endTracking()
+            }
         }
         return mode != Mode.NONE
     }
@@ -203,15 +244,20 @@ class SwipePager(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 track(event)
-                startGesture(event)
+                // Already caught from a settle by onInterceptTouchEvent: keep dragging from there.
+                if (mode != Mode.HORIZONTAL) startGesture(event)
             }
             MotionEvent.ACTION_POINTER_DOWN -> drop()
             MotionEvent.ACTION_MOVE -> {
                 if (mode == Mode.NONE) decide(event)
                 if (mode == Mode.HORIZONTAL) drag(event.x)
             }
-            MotionEvent.ACTION_UP -> release(event)
+            MotionEvent.ACTION_UP -> {
+                touching = false
+                release(event)
+            }
             MotionEvent.ACTION_CANCEL -> {
+                touching = false
                 val wasHorizontal = mode == Mode.HORIZONTAL
                 endTracking()
                 if (wasHorizontal) settleTo(currentIndex, userChange = false) else notifyIfIdle()
@@ -225,6 +271,7 @@ class SwipePager(
         downY = event.y
         dragStartScroll = scrollX
         mode = Mode.NONE
+        touching = true
     }
 
     private fun decide(event: MotionEvent) {
@@ -343,9 +390,11 @@ class SwipePager(
         settle = null
     }
 
+    /** Springs back and ignores the rest of a gesture in progress (until the next finger down). */
     private fun abortGesture() {
         if (mode == Mode.HORIZONTAL) scrollTo(currentIndex * pageWidth, 0)
         endTracking()
+        if (touching) mode = Mode.DROPPED
     }
 
     private fun track(event: MotionEvent) {
@@ -379,6 +428,7 @@ class SwipePager(
         info.isScrollable = count > 1
         if (currentIndex < count - 1) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
         if (currentIndex > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        extraAction?.let { info.addAction(it) }
     }
 
     override fun performAccessibilityAction(
@@ -391,7 +441,7 @@ class SwipePager(
                 AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> currentIndex - 1
                 else -> null
             }
-        if (target == null) return super.performAccessibilityAction(action, arguments)
+        if (target == null) return runExtra(action) || super.performAccessibilityAction(action, arguments)
         val possible = target in 0 until count
         if (possible) {
             setCurrentIndex(target)
@@ -399,6 +449,12 @@ class SwipePager(
             sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED)
         }
         return possible
+    }
+
+    private fun runExtra(action: Int): Boolean {
+        val run = extraRun?.takeIf { action == extraAction?.id } ?: return false
+        run()
+        return true
     }
 
     private companion object {

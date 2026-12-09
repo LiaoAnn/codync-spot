@@ -52,10 +52,11 @@ internal class FakeOverviewPage(
         hostAction = action
     }
 
-    /** Bot [i] (0..3) sits in a 2x2 grid around the circle's centre. */
+    /** Bot [i] (0..3) sits in a 2x2 grid around the page's own centre (its nominal anchor; the shell moves it). */
     fun cellCenter(i: Int): Pair<Float, Float> {
-        val v = viewport
-        return (v.centerX + if (i % 2 == 0) -CELL_X else CELL_X) to (v.centerY + if (i < 2) -CELL_Y_UP else CELL_Y_DOWN)
+        val cx = width / 2f
+        val cy = height / 2f
+        return (cx + if (i % 2 == 0) -CELL_X else CELL_X) to (cy + if (i < 2) -CELL_Y_UP else CELL_Y_DOWN)
     }
 
     override fun onTap(
@@ -81,14 +82,16 @@ internal class FakeOverviewPage(
     override fun onDraw(canvas: Canvas) {
         val page = page ?: return
         val v = viewport
-        painter.title(canvas, page.host.host.name, v.centerX, v.centerY - TITLE_Y)
-        if (page.bots.isEmpty()) painter.label(canvas, "（沒有 bot）", v.centerX, v.centerY)
+        val cx = width / 2f
+        val cy = height / 2f
+        painter.title(canvas, page.host.host.name, cx, cy - TITLE_Y)
+        if (page.bots.isEmpty()) painter.label(canvas, "（沒有 bot）", cx, cy)
         page.bots.forEachIndexed { i, bot ->
             val (cx, cy) = cellCenter(i)
             painter.bot(canvas, bot, cx, cy - NAME_GAP, AVATAR_R)
             painter.label(canvas, bot.name, cx, cy + AVATAR_R + NAME_GAP)
         }
-        painter.stand(canvas, "替身總覽頁", v.centerX, v.contentBottom - STAND_GAP)
+        painter.stand(canvas, "替身總覽頁", cx, v.contentBottom - STAND_GAP)
     }
 
     companion object {
@@ -130,11 +133,12 @@ internal class FakeBotPage(
 
     override fun onDraw(canvas: Canvas) {
         val bot = bot ?: return
-        val v = viewport
-        painter.bot(canvas, bot, v.centerX, v.centerY - BOT_UP, BOT_R)
-        painter.title(canvas, bot.name, v.centerX, v.centerY + BOT_R)
-        painter.label(canvas, host?.host?.name.orEmpty(), v.centerX, v.centerY + BOT_R + HOST_GAP)
-        painter.stand(canvas, "替身 bot 頁", v.centerX, v.contentBottom - STAND_GAP)
+        val cx = width / 2f
+        val cy = height / 2f
+        painter.bot(canvas, bot, cx, cy - BOT_UP, BOT_R)
+        painter.title(canvas, bot.name, cx, cy + BOT_R)
+        painter.label(canvas, host?.host?.name.orEmpty(), cx, cy + BOT_R + HOST_GAP)
+        painter.stand(canvas, "替身 bot 頁", cx, viewport.contentBottom - STAND_GAP)
     }
 
     private companion object {

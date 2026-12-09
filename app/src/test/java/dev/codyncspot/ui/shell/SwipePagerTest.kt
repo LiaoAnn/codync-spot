@@ -196,6 +196,26 @@ class SwipePagerTest {
         assertTrue(selected.isEmpty())
     }
 
+    @Test fun touchDuringTheSettleNeverLeavesThePagerBetweenPages() {
+        setUp(3)
+        var settled = 0
+        pager.onSettled = { settled++ }
+        touch.swipe(400f, 240f, 220f, 240f, durationMs = 400)
+        assertFalse("settling", pager.isIdle)
+        val before = settled
+        touch.down(240f, 240f)
+        assertEquals("no settled callback while the finger is down", before, settled)
+        touch.up(240f, 240f, 30)
+        idle(SETTLE)
+        assertTrue(pager.isIdle)
+        assertEquals(pager.currentIndex * 480, pager.scrollX)
+    }
+
+    @Test fun pagerIsImportantForAccessibility() {
+        setUp(3)
+        assertEquals(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_YES, pager.importantForAccessibility)
+    }
+
     @Test fun onlyTheCurrentPageIsActiveAndAtMostThreeViewsLive() {
         setUp(10, start = 5)
         assertEquals(3, pager.childCount)
