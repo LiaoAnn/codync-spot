@@ -77,7 +77,6 @@ internal class FullScreenStateView(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
         avatar.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         avatar.setSizePx((AVATAR_DP * resources.displayMetrics.density).toInt())
-        code.fontFeatureSettings = "tnum" // The face's digits at one width, so the 3 + 3 groups line up.
         title.isAccessibilityHeading = true
         val gap = (BUTTON_GAP_DP * resources.displayMetrics.density).toInt()
         buttons.addView(secondary, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginEnd = gap })

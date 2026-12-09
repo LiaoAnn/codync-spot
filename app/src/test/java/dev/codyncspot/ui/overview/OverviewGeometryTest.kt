@@ -41,7 +41,7 @@ class OverviewGeometryTest {
         assertTrue("compact avatar cap", plan.avatarPx <= 120)
         plan.slots.zipWithNext().forEach { (a, b) ->
             if (a.top == b.top) {
-                assertEquals("avatar gap", OverviewGeometry.COL_GAP, b.centerX - a.centerX - plan.avatarPx, 0.01f)
+                assertEquals("avatar gap", 64f, b.centerX - a.centerX - plan.avatarPx, 0.01f)
                 assertTrue("cell gap >= 20", b.centerX - b.cellHalf - a.centerX - a.cellHalf >= 20f)
                 assertTrue("name span gap >= 20", b.labelLo - a.labelHi >= 20f)
             } else {

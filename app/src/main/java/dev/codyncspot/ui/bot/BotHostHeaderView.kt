@@ -13,12 +13,11 @@ import dev.codyncspot.ui.overview.ComputerIconView
 internal class BotHostHeaderView(context: Context) : ViewGroup(context) {
     val icon = ComputerIconView(context)
     val name = TextView(context).apply {
-        SpotType.apply(this, SpotType.Role.HOST)
         setTextColor(context.getColor(R.color.spot_text))
         isSingleLine = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        includeFontPadding = false
+        SpotType.apply(this, SpotType.Role.HOST)
     }
 
     init {

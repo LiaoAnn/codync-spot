@@ -93,6 +93,13 @@ class TypographyLayoutTest {
     }
 
     @Test
+    fun selectorArrowKeepsTheSystemSymbolGlyph() {
+        // Noto Sans CJK's ▾ is much smaller than the system symbol font's; the arrow is a control, not text.
+        val page = overview()
+        assertSame(android.graphics.Typeface.DEFAULT, page.header.arrow.typeface)
+    }
+
+    @Test
     fun singleBotNameIsRegular25WithA32pxPitch() {
         val page = BotPageTestKit.page(context, BotPageTestKit.official())
         page.bind(SpotFixtures.workBots[0], SpotFixtures.host(SpotFixtures.work, SpotFixtures.workBots))

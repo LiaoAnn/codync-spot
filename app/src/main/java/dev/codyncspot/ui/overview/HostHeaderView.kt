@@ -4,6 +4,7 @@ package dev.codyncspot.ui.overview
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -38,8 +39,9 @@ internal class HostHeaderView(
                 SpotType.apply(name, SpotType.Role.HOST)
             }
         }
-    private val arrow = text(R.color.spot_text).apply {
+    internal val arrow = text(R.color.spot_text).apply {
         text = " ▾"
+        typeface = Typeface.DEFAULT // A control, not text: Noto Sans CJK's ▾ is far smaller than the symbol font's.
         visibility = GONE
     }
     val icon = ComputerIconView(context)

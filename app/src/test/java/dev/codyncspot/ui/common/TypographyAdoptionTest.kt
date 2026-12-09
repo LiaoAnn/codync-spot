@@ -11,7 +11,6 @@ import dev.codyncspot.ui.shell.ShellScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,7 +51,10 @@ class TypographyAdoptionTest {
         assertSpot("title", screen.title, 28f, 34f)
         assertSpot("message", screen.message, 23f, 30f)
         assertSpot("code", screen.code, SpotType.Role.CODE.sp)
-        assertTrue("code digits keep one width", screen.code.fontFeatureSettings.orEmpty().contains("tnum"))
+        // The face's digits are one width already (no tnum feature needed), so the 3 + 3 groups line up.
+        val widths = "0123456789".map { screen.code.paint.measureText(it.toString()) }.toSet()
+        assertEquals("digit widths $widths", 1, widths.size)
+        assertEquals(null, screen.code.fontFeatureSettings)
         assertSpot("primary", screen.primary, 23f)
         assertSpot("secondary", screen.secondary, 23f)
         assertEquals(context.getColor(R.color.spot_text_secondary), screen.message.currentTextColor)
