@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared sizes for the 480x480 round screen (mdpi: 1 dp = 1 px), viewed from about 1 m. Skill round-screen-ui. -->
+<resources>
+    <dimen name="spot_text_body">20sp</dimen>
+    <dimen name="spot_text_title">28sp</dimen>
+    <dimen name="spot_touch_target">64dp</dimen>
+    <!-- Notification dot: upstream phones draw 10 pt; bigger for the distance. -->
+    <dimen name="spot_dot_size">16dp</dimen>
+</resources>
