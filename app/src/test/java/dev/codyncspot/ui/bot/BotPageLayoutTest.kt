@@ -1,0 +1,170 @@
+package dev.codyncspot.ui.bot
+
+import android.view.View
+import dev.codyncspot.fake.SpotFixtures
+import dev.codyncspot.model.BotDot
+import dev.codyncspot.model.BotSummary
+import dev.codyncspot.model.HostLink
+import dev.codyncspot.model.HostSnapshot
+import dev.codyncspot.model.PairingLoss
+import dev.codyncspot.ui.bot.BotPageTestKit.assertFits
+import dev.codyncspot.ui.bot.BotPageTestKit.bounds
+import dev.codyncspot.ui.bot.BotPageTestKit.measure
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], qualifiers = "w480dp-h480dp-round-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BotPageLayoutTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val mine = SpotFixtures.host(SpotFixtures.mine, SpotFixtures.mineBots)
+    private val longBot = SpotFixtures.oddities.hosts.single().bots.first()
+    private val longHost = SpotFixtures.oddities.hosts.single()
+
+    @After
+    fun normalFont() = RuntimeEnvironment.setFontScale(1f)
+
+    private fun page(bot: BotSummary, host: HostSnapshot): BotPageView =
+        BotPageTestKit.page(context, BotPageTestKit.official()).apply {
+            bind(bot, host)
+            measure(this)
+        }
+
+    @Test
+    fun characterAndNameFillTheCircleTopToBottom() {
+        val page = page(SpotFixtures.mineBots[2], mine)
+        assertFits(page, "normal")
+        val character = bounds(page.avatar.view)
+        assertTrue("character ${character.width()} px must be clearly bigger than 240", character.width() > 280)
+        assertEquals(character.width(), character.height())
+        // Its top touches the circle: the circle at that width starts at most 2 px above it.
+        val half = character.width() / 2.0
+        val circleTop = 240 - Math.sqrt(240.0 * 240 - half * half)
+        assertTrue("top ${character.top} vs circle $circleTop", character.top - circleTop in 0.0..2.0)
+        // The text ends right at the indicator's line, and starts right below the character.
+        val lowest = BotPageTestKit.shown(page).maxOf { it.bottom }
+        assertTrue("text ends at $lowest", lowest in 446..450)
+        assertTrue("gap ${page.nameView.top - character.bottom}", page.nameView.top - character.bottom in 0..10)
+    }
+
+    @Test
+    fun hostIsShownUnderTheName() {
+        val page = page(SpotFixtures.workBots[0], SpotFixtures.host(SpotFixtures.work, SpotFixtures.workBots))
+        assertEquals("公司電腦", page.hostView.text.toString())
+        assertTrue(page.hostView.top >= page.nameView.bottom)
+        assertEquals(View.VISIBLE, page.hostView.visibility)
+    }
+
+    @Test
+    fun longNamesWrapToTwoLinesAndEndInAnEllipsis() {
+        val page = page(longBot, longHost)
+        assertFits(page, "long")
+        val name = page.nameView.layout
+        assertEquals(2, name.lineCount)
+        assertTrue("name ellipsized", name.getEllipsisCount(1) > 0)
+        assertEquals(1, page.hostView.layout.lineCount)
+        assertTrue("host ellipsized", page.hostView.layout.getEllipsisCount(0) > 0)
+        assertTrue("character ${page.characterSize}", page.characterSize > 240)
+    }
+
+    @Test
+    fun largeFontShrinksTheCharacterNotTheText() {
+        val normal = page(longBot, longHost).characterSize
+        RuntimeEnvironment.setFontScale(1.3f)
+        for ((label, bot, host) in listOf(
+            Triple("short", SpotFixtures.mineBots[2], mine),
+            Triple("long", longBot, longHost),
+            Triple("offline", SpotFixtures.mineBots[3], mine.copy(link = HostLink.Offline)),
+            Triple("pairing", longBot, longHost.copy(link = HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED))),
+        )) {
+            val page = page(bot, host)
+            assertFits(page, "1.3 $label")
+            assertTrue("1.3 $label name is ${page.nameView.textSize} px", page.nameView.textSize >= 28 * 1.3f - 0.5f)
+            assertTrue("1.3 $label host is ${page.hostView.textSize} px", page.hostView.textSize >= 20 * 1.3f - 0.5f)
+            if (label == "long") assertTrue("1.3 shrinks the character", page.characterSize < normal)
+        }
+    }
+
+    @Test
+    fun everyHostProblemFitsTheCircle() {
+        for (link in listOf(
+            HostLink.Connecting,
+            HostLink.Offline,
+            HostLink.NeedsPairing(PairingLoss.REVOKED),
+            HostLink.UpdateNeeded(dev.codyncspot.model.UpdateSide.APP),
+        )) {
+            val page = page(longBot, longHost.copy(link = link, lastSeenMillis = SpotFixtures.NOW - 86_400_000L))
+            assertFits(page, "$link")
+            assertEquals(View.VISIBLE, page.noteView.visibility)
+            assertTrue(page.noteView.top >= page.hostView.bottom)
+        }
+    }
+
+    @Test
+    fun everyBurnInShiftKeepsEverythingInTheShiftedCircle() {
+        for (scale in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val page = page(longBot, longHost.copy(link = HostLink.Offline))
+            for (dx in -4..4) {
+                for (dy in -4..4) {
+                    // #22 moves the page by (dx, dy); the circle and the indicator's edge move the other way in it.
+                    page.setRoundViewport(240f - dx, 240f - dy, 240f, 450f - dy)
+                    measure(page)
+                    assertFits(page, "font $scale shift ($dx,$dy)")
+                }
+            }
+        }
+    }
+
+    @Test
+    fun theSameViewportAsksForNoNewLayout() {
+        val page = page(SpotFixtures.mineBots[0], mine)
+        page.setRoundViewport(240f, 240f, 240f, 450f)
+        assertFalse("unchanged viewport", page.isLayoutRequested)
+        measure(page)
+        assertFalse("a settled layout asks for no other", page.isLayoutRequested)
+        page.setRoundViewport(236f, 240f, 240f, 450f)
+        assertTrue("a new viewport lays out again", page.isLayoutRequested)
+        measure(page)
+        assertEquals(236f, page.avatar.view.left + page.avatar.view.width / 2f, 1f)
+        assertFalse(page.isLayoutRequested)
+    }
+
+    @Test
+    fun aTallNonTextDotIsLaidOutAtItsMeasuredSize() {
+        val recorders = Recorders()
+        val page = BotPageTestKit.page(context, recorders.factories)
+        page.bind(SpotFixtures.mineBots[2].copy(dot = BotDot.UNREAD), mine)
+        measure(page)
+        assertFits(page, "small dot")
+        val dot = recorders.dot!!
+        assertEquals(24, dot.height)
+        dot.resize(30, 90)
+        assertTrue("the dot's own request reaches the page", page.isLayoutRequested)
+        measure(page)
+        assertEquals(90, dot.height)
+        assertEquals(30, dot.width)
+        assertFits(page, "tall dot")
+        assertTrue("the row grows for it", page.avatar.view.bottom <= dot.top)
+    }
+
+    @Test
+    fun noDotTakesNoSpaceAndTheNameIsCentred() {
+        val page = page(SpotFixtures.mineBots[0], mine)
+        assertEquals(View.GONE, page.dot.view.visibility)
+        assertEquals(240f, (page.nameView.left + page.nameView.right) / 2f, 1f)
+        val withDot = page(SpotFixtures.mineBots[2], mine)
+        val row = (withDot.dot.view.left + withDot.nameView.right) / 2f
+        assertEquals(240f, row, 1f)
+        assertTrue(withDot.dot.view.right <= withDot.nameView.left)
+    }
+}

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The single bot page (#21). Terms follow Codync v2.58.3 zh-Hant.json (Apache-2.0): "連不上", "連線中",
+  "重新配對", "需要更新"; the sentences are short for the Spot. A pairing problem breaks after its reason,
+  so each half is one line; the description read aloud joins them with a comma.
+-->
+<resources>
+    <string name="bot_page_offline">連不上%1$s</string>
+    <string name="bot_page_last_seen">最後更新 %1$s</string>
+    <string name="bot_page_never_seen">尚無更新紀錄</string>
+    <string name="bot_page_connecting">連線中…</string>
+    <string name="bot_page_pairing_revoked">已從電腦移除\n需要重新配對</string>
+    <string name="bot_page_pairing_expired">配對已過期\n需要重新配對</string>
+    <string name="bot_page_pairing_identity">電腦身分已變更\n需要重新配對</string>
+    <string name="bot_page_update_host">電腦需要更新 Codync</string>
+    <string name="bot_page_update_app">這個 App 需要更新</string>
+</resources>
