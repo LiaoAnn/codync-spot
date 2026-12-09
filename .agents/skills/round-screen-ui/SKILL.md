@@ -45,8 +45,14 @@ from the top or bottom edge shows them for a moment, then they hide again. minSd
   (`RoundScreenshotTest.mainLargeFont`).
 
 ## Motion and power
-- No continuous animations (spinners that never stop, pulsing, marquees): the Spot is always on, small
-  and slow. State changes may use a short fade (≤ 200 ms). Avoid static bright areas (burn-in).
+- Continuous animation is limited to bot characters while working or needing input, as requested by
+  the owner to match the upstream iOS/macOS clients. Idle, failed and unknown faces stay still.
+- At most 20 fps (50 ms between frames), with an injectable Clock for deterministic poses. Schedule
+  only when explicitly enabled, attached, visible in the viewport, in the foreground and the system
+  animator duration scale is nonzero. Cancel pending callbacks immediately when a gate closes;
+  resume with one loop only. Reuse paints, paths, grid data and callbacks; no per-frame allocations.
+- All other continuous animations (spinners, pulsing, marquees) remain prohibited. State changes may
+  use a short fade (≤ 200 ms). Avoid static bright areas (burn-in).
 
 ## Round screenshots (any worktree, no device)
 `./dev/round-shots` runs `RoundScreenshotTest` on the JVM (Robolectric, real Android graphics:
