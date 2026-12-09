@@ -1,5 +1,8 @@
 package dev.codyncspot.ui.shell
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.content.Context
 import android.view.Gravity
 import android.view.MotionEvent
@@ -16,6 +19,9 @@ import dev.codyncspot.model.PairingState
 import dev.codyncspot.model.SpotState
 import kotlin.math.min
 import kotlin.math.sqrt
+
+/** Shared with deterministic screenshot timing; Android still applies the system duration scale. */
+internal const val ROUTE_TRANSITION_MS = 180L
 
 /**
  * The app's whole screen: the overview pages and the single-bot pages in [SwipePager]s, the page indicator, and the
@@ -90,6 +96,8 @@ class SpotScreenView internal constructor(
     private var ready = false
     private var attached = false
     private var fingerDown = false
+    private var displayedBot = false
+    private var transition: ValueAnimator? = null
 
     init {
         setBackgroundColor(context.getColor(R.color.spot_background))
@@ -138,6 +146,7 @@ class SpotScreenView internal constructor(
     /** System back: closes a full screen, or goes from a bot to its overview page; false when nothing to do. */
     fun handleBack(): Boolean =
         when {
+            transition != null -> true
             forgetting != null && !pairingVisible() -> {
                 closeForget()
                 true
@@ -202,9 +211,9 @@ class SpotScreenView internal constructor(
         }
 
     internal fun openBot(key: BotKey) {
-        if (screen() != null || currentState().indexOfBot(key) < 0) return
+        if (transition != null || screen() != null || currentState().indexOfBot(key) < 0) return
         route = ShellRoute.Bot(key)
-        render()
+        render(animateRoute = true)
     }
 
     internal fun showOverviewPage(index: Int) {
@@ -215,11 +224,11 @@ class SpotScreenView internal constructor(
     private fun backToOverview() {
         val bot = route as? ShellRoute.Bot ?: return
         route = ShellNavigation.backFrom(bot.key, currentState())
-        render()
+        render(animateRoute = true)
     }
 
     private fun openForget(host: HostId) {
-        if (screen() != null || currentState().hosts.none { it.host.id == host }) return
+        if (transition != null || screen() != null || currentState().hosts.none { it.host.id == host }) return
         forgetting = host
         render()
     }
@@ -291,34 +300,66 @@ class SpotScreenView internal constructor(
         }
     }
 
-    private fun render() {
+    private fun render(animateRoute: Boolean = false) {
+        transition?.cancel()
         val screen = screen()
+        val nextBot = route is ShellRoute.Bot
+        val animate = animateRoute && nextBot != displayedBot && canAnimateRoute()
+        val incoming = if (nextBot) botPager else overviewPager
+        val outgoing = if (nextBot) overviewPager else botPager
         if (screen != overlay.screen) overlay.show(screen)
         if (screen != null && fingerDown) stealGesture = true
-        base.importantForAccessibility =
-            if (screen == null) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        base.descendantFocusability = if (screen == null) FOCUS_AFTER_DESCENDANTS else FOCUS_BLOCK_DESCENDANTS
-        when (val r = route) {
-            is ShellRoute.Bot -> {
-                overviewPager.clear()
-                overviewPager.visibility = GONE
-                botPager.visibility = VISIBLE
-                botPager.refresh(currentState().indexOfBot(r.key))
-            }
-            is ShellRoute.Overview -> {
-                botPager.clear()
-                botPager.visibility = GONE
-                overviewPager.visibility = VISIBLE
-                overviewPager.refresh(r.pageIndex)
-            }
+        setBaseInteraction(screen == null && !animate)
+        val index = when (val r = route) {
+            is ShellRoute.Bot -> currentState().indexOfBot(r.key)
+            is ShellRoute.Overview -> r.pageIndex
         }
+        if (!animate) {
+            outgoing.clear()
+            outgoing.visibility = GONE
+        }
+        incoming.visibility = VISIBLE
+        incoming.refresh(index)
+        displayedBot = nextBot
+        if (animate) fadePage(incoming, outgoing)
         updateIndicator()
         updateGate()
     }
 
+    private fun canAnimateRoute() = gateOpen && screen() == null && ValueAnimator.areAnimatorsEnabled()
+
+    private fun setBaseInteraction(enabled: Boolean) {
+        base.importantForAccessibility =
+            if (enabled) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        base.descendantFocusability = if (enabled) FOCUS_AFTER_DESCENDANTS else FOCUS_BLOCK_DESCENDANTS
+    }
+
+    private fun fadePage(incoming: SwipePager, outgoing: SwipePager) {
+        incoming.bringToFront()
+        indicator.bringToFront()
+        incoming.alpha = 0f
+        val animation = ValueAnimator.ofFloat(0f, 1f)
+        animation.duration = ROUTE_TRANSITION_MS
+        animation.addUpdateListener { incoming.alpha = it.animatedValue as Float }
+        animation.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (transition !== animation) return
+                setBaseInteraction(screen() == null)
+                transition = null
+                incoming.alpha = 1f
+                outgoing.visibility = GONE
+                outgoing.clear()
+                updateGate()
+                burnInSettled()
+            }
+        })
+        transition = animation
+        animation.start()
+    }
+
     private fun updateIndicator() {
         when (val r = route) {
-            is ShellRoute.Bot -> indicator.setPages(bots.size, currentState().indexOfBot(r.key), numbersOnly = true)
+            is ShellRoute.Bot -> indicator.setPages(bots.size, currentState().indexOfBot(r.key), numbersOnly = false)
             is ShellRoute.Overview -> indicator.setPages(overviewPages.size, r.pageIndex, numbersOnly = false)
         }
     }
@@ -328,9 +369,9 @@ class SpotScreenView internal constructor(
         val open = attached && isShown && windowVisibility == VISIBLE && foreground
         val opened = open && !gateOpen
         gateOpen = open
-        val pages = open && screen() == null
-        overviewPager.setPagesShown(pages && route is ShellRoute.Overview)
-        botPager.setPagesShown(pages && route is ShellRoute.Bot)
+        if (!open) transition?.cancel()
+        val pages = open && screen() == null && transition == null
+        setPagerGates(pages)
         overlay.setAnimating(open && overlay.screen != null)
         if (open) {
             schedulePaired()
@@ -339,6 +380,15 @@ class SpotScreenView internal constructor(
             scheduler.remove(pairedTimeout)
             scheduler.remove(burnTick)
         }
+    }
+
+    private fun setPagerGates(pages: Boolean) {
+        val overview = pages && route is ShellRoute.Overview
+        val bot = pages && route is ShellRoute.Bot
+        overviewPager.navigationEnabled = overview
+        botPager.navigationEnabled = bot
+        overviewPager.setPagesShown(overview)
+        botPager.setPagesShown(bot)
     }
 
     private fun burnInResume() {
@@ -361,7 +411,7 @@ class SpotScreenView internal constructor(
     }
 
     /** Moving the screen under a finger shifts its touch points past the slop: wait until it lifts. */
-    private fun touchIdle() = !fingerDown && overviewPager.isIdle && botPager.isIdle
+    private fun touchIdle() = transition == null && !fingerDown && overviewPager.isIdle && botPager.isIdle
 
     private fun burnInSettled() {
         if (burnDeferred && gateOpen && touchIdle()) burnInApply(currentCycle())
@@ -450,6 +500,13 @@ class SpotScreenView internal constructor(
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (transition != null) {
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                fingerDown = false
+                stealGesture = false
+            }
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 fingerDown = true

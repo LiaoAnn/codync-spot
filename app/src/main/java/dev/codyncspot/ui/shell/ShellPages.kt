@@ -18,6 +18,14 @@ import dev.codyncspot.model.OverviewPage
 interface ShellPage {
     val view: View
 
+    /**
+     * Optional fixed header, extracted from the page by SwipePager. Only the current header is attached.
+     * The page still owns binding, measurement and layout in nominal page coordinates; the pager offsets
+     * that header by scrollX only. The common shell burn-in transform still applies unchanged.
+     * Existing adapters may omit this property until they expose a header.
+     */
+    val fixedChrome: View? get() = null
+
     /** Only the page the user looks at is active (its characters animate); every other page is inactive. */
     fun setActive(active: Boolean)
 

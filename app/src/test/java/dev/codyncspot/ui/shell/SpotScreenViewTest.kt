@@ -116,6 +116,7 @@ class SpotScreenViewTest {
         assertEquals("work bot page shows its own host", work.id, view.botPage(5).host?.host?.id)
         assertTrue(view.handleBack())
         assertEquals(ShellRoute.Overview(2, work.id, 0), view.route)
+        idle(250)
         assertFalse(view.handleBack())
     }
 
@@ -221,6 +222,7 @@ class SpotScreenViewTest {
         scheduler.advance(BurnIn.PERIOD_MS)
         assertEquals(before, view.targetOffset)
         t.up(240f, 240f)
+        idle(250)
         assertNotEquals(before, view.targetOffset)
     }
 
@@ -260,6 +262,7 @@ class SpotScreenViewTest {
     @Test fun backOnABotPageIsAnAccessibilityActionOfThePager() {
         val view = shown()
         view.openBot(key("m-lead"))
+        idle(250)
         val info = AccessibilityNodeInfo.obtain().also { view.botPager.onInitializeAccessibilityNodeInfo(it) }
         assertTrue(info.actionList.any { it.id == R.id.shell_action_back_to_overview && it.label == "回到總覽" })
         assertTrue(view.botPager.performAccessibilityAction(R.id.shell_action_back_to_overview, null))
