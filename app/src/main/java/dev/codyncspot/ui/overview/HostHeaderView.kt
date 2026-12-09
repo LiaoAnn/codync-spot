@@ -95,6 +95,11 @@ internal class HostHeaderView(
         action = run
     }
 
+    fun clearAccessibilityAction() {
+        actionLabel = null
+        action = null
+    }
+
     /** Height of the row's content (icon, name, page number), measured. */
     fun measureRow(): Int {
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)

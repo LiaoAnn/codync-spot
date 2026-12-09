@@ -89,6 +89,8 @@ class OverviewPageView(
 
     /** Show [page]. Every bot is bound again, even an equal one, so a group's members are re-read (#16 resolver). */
     fun bind(page: OverviewPage) {
+        // The shell's action belongs to one host: never let it run on another host's page (#18 sets it again).
+        if (this.page?.host?.host?.id != page.host.host.id) header.clearAccessibilityAction()
         this.page = page
         header.cancelPress()
         val ref = page.host.host

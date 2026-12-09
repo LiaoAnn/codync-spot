@@ -1,5 +1,6 @@
 package dev.codyncspot.ui.overview
 
+import android.app.Activity
 import android.content.Context
 import android.graphics.RectF
 import android.os.Looper
@@ -8,6 +9,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
+import dev.codyncspot.R
 import dev.codyncspot.data.Clock
 import dev.codyncspot.fake.SpotFixtures
 import dev.codyncspot.model.BotDot
@@ -31,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -418,6 +421,45 @@ class OverviewPageViewTest {
         idle(3_500)
         assertTrue("rebind cancels", pressed.isEmpty())
         assertTrue("header touch ≥ 64", h.height >= 64)
+    }
+
+    @Test fun hostAccessibilityActionIsDroppedWhenThePageShowsAnotherHost() {
+        val view = newPage().apply { bind(twoHostPages[0]) }.layoutRound()
+        var forgets = 0
+        view.setHostAccessibilityAction("忘記這台電腦") { forgets++ }
+        view.bind(twoHostPages[1]) // same host, next page: keeps it
+        assertEquals(1, view.header.createAccessibilityNodeInfo().actionList.count { it.label != null })
+        view.bind(twoHostPages[2]) // another host: the old host's action must not survive
+        assertTrue(view.header.createAccessibilityNodeInfo().actionList.none { it.label != null })
+        assertFalse(view.header.performAccessibilityAction(R.id.overview_host_action, null))
+        assertEquals(0, forgets)
+    }
+
+    @Test fun hostLongPressSurvivesSmallMovesAndStopsOnDetach() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val view = newPage().apply { bind(twoHostPages[0]) }
+        activity.setContentView(view)
+        view.layoutRound()
+        val pressed = mutableListOf<HostId>()
+        view.onHostLongPressed = { pressed += it }
+        val h = view.header
+        val x = h.width / 2f
+        val y = h.height / 2f
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+
+        var down = SystemClock.uptimeMillis()
+        touch(h, MotionEvent.ACTION_DOWN, x, y, down)
+        touch(h, MotionEvent.ACTION_MOVE, x + slop - 1, y, down)
+        idle(3_000)
+        assertEquals("a small move keeps the hold", listOf(mine.id), pressed)
+        touch(h, MotionEvent.ACTION_UP, x, y, down)
+
+        pressed.clear()
+        down = SystemClock.uptimeMillis()
+        touch(h, MotionEvent.ACTION_DOWN, x, y, down)
+        (view.parent as android.view.ViewGroup).removeView(view)
+        idle(3_500)
+        assertTrue("detached", pressed.isEmpty())
     }
 
     @Test fun hostAccessibilityActionIsOneReplaceableAction() {

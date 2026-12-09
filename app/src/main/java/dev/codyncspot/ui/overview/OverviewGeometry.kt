@@ -75,11 +75,12 @@ internal data class GridPlan(
  * Lays 1 to 4 cells (character over its name row) out on the circle: 1 or 2 side by side, 3 as two over one, 4 as
  * 2×2, around the page's nominal centre ([anchorX], [anchorY]: the middle of the page, the circle's widest part) and
  * as big as the circle allows. A burn-in shifted viewport only narrows or shrinks things; the cells keep their nominal
- * places (the shell moves the whole page). Names get at least [MIN_LABEL] px; characters never go below [MIN_AVATAR].
+ * places (the shell moves the whole page). A plan fits when every character is inside the circle and every name gets
+ * at least [MIN_LABEL] px; if none fits (huge fonts, a very low content bottom) the [MIN_AVATAR] plan is used anyway.
  */
 internal object OverviewGeometry {
     const val MIN_AVATAR = 100
-    const val MAX_AVATAR = 200
+    const val MAX_AVATAR = 280
     const val EDGE = 2f
     const val LABEL_GAP = 4f
     const val ROW_GAP = 8f
