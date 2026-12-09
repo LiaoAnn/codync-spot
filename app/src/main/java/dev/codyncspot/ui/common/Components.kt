@@ -28,6 +28,12 @@ interface BotDotIndicator {
     val view: View
 
     fun bind(dot: BotDot?)
+
+    /** Only the active page may animate a semantic dot change. Default keeps old factories compatible. */
+    fun setAnimating(on: Boolean) {}
+
+    /** Next bind belongs to a new identity and must present its initial state without a transition. */
+    fun resetAnimation() {}
 }
 
 /** A status in an icon and words, never color alone. */

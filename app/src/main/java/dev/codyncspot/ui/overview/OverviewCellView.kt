@@ -36,6 +36,7 @@ internal class OverviewCellView(
     val dotView: View get() = dot.view
 
     /** Set by the page before measuring: character size, name row height and span (cell px), place in the page. */
+    var boundKey: dev.codyncspot.model.BotKey? = null
     var avatarPx = 0
     var labelHeight = 0
     var labelLo = 0
@@ -59,7 +60,7 @@ internal class OverviewCellView(
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         name.measure(free, free)
         dotView.measure(free, free)
-        val dotHeight = if (dotView.visibility == GONE) 0 else dotView.measuredHeight
+        val dotHeight = dotView.measuredHeight
         return maxOf(name.measuredHeight, dotHeight)
     }
 
@@ -96,7 +97,7 @@ internal class OverviewCellView(
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
     }
 
-    private fun dotWidth() = if (dotView.visibility == GONE) 0 else dotView.measuredWidth + DOT_GAP
+    private fun dotWidth() = dotView.measuredWidth + DOT_GAP
 
     override fun onLayout(
         changed: Boolean,
@@ -116,7 +117,7 @@ internal class OverviewCellView(
         val row = dotWidth() + name.measuredWidth
         // Under the character when there is room, else pushed into the span (toward the page's middle).
         var x = (mid - row / 2).coerceIn(labelLo, maxOf(labelLo, labelHi - row))
-        if (dotView.visibility != GONE) {
+        run {
             val y = rowTop + (labelHeight - dotView.measuredHeight) / 2
             dotView.layout(x, y, x + dotView.measuredWidth, y + dotView.measuredHeight)
             x += dotWidth()

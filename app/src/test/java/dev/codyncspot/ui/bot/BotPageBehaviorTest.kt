@@ -97,7 +97,7 @@ class BotPageBehaviorTest {
         page.bind(ops, mine)
         assertEquals(1f, avatar.alpha)
         assertEquals("我的電腦", page.hostView.text.toString())
-        assertEquals(android.view.View.GONE, page.noteView.visibility)
+        assertEquals(android.view.View.INVISIBLE, page.noteView.visibility)
     }
 
     @Test

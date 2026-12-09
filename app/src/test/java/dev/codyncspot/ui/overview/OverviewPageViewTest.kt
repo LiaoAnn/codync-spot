@@ -306,7 +306,7 @@ class OverviewPageViewTest {
         assertTrue(view.notice.rectIn(view).inCircle())
 
         view.bind(pages.first()).also { view.layoutRound() }
-        assertEquals("other host unaffected", View.GONE, view.notice.visibility)
+        assertEquals("other host unaffected", View.INVISIBLE, view.notice.visibility)
         view.cells.forEach { assertEquals(1f, it.avatar().alpha) }
 
         view.bind(pageOf(SpotFixtures.mineBots.take(1), HostLink.Offline, lastSeen = null))

@@ -180,11 +180,12 @@ class BotPageLayoutTest {
     }
 
     @Test
-    fun noDotTakesNoSpaceAndTheNameIsCentred() {
+    fun fixedDotSlotKeepsTheNameStillAndTheCombinedRowCentred() {
         val page = page(SpotFixtures.mineBots[0], mine)
-        assertEquals(View.GONE, page.dot.view.visibility)
-        assertEquals(240f, (page.nameView.left + page.nameView.right) / 2f, 1f)
-        val withDot = page(SpotFixtures.mineBots[2], mine)
+        assertEquals(View.INVISIBLE, page.dot.view.visibility)
+        val withDot = page(SpotFixtures.mineBots[0].copy(dot = BotDot.UNREAD), mine)
+        assertEquals(page.nameView.left, withDot.nameView.left)
+        assertEquals(page.nameView.right, withDot.nameView.right)
         val row = (withDot.dot.view.left + withDot.nameView.right) / 2f
         assertEquals(240f, row, 1f)
         assertTrue(withDot.dot.view.right <= withDot.nameView.left)

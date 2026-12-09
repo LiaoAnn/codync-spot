@@ -97,4 +97,34 @@ class SelectorMotionTest {
             view.rows[0].getChildAt(0).layoutParams.width,
         )
     }
+
+    @Test fun disabledPlatformAnimationsApplyFinalSelectorStateImmediately() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().visible()
+        val view = HostSelectorView(activity.get())
+        view.render(HostSelectorState(HostFilter.All, SpotFixtures.twoHosts.hosts))
+        activity.get().setContentView(view)
+        org.robolectric.util.ReflectionHelpers.setField(
+            org.robolectric.util.ReflectionHelpers.getField<Any>(view, "mAttachInfo"),
+            "mWindowVisibility",
+            android.view.View.VISIBLE,
+        )
+        activity.get().window.decorView.dispatchWindowVisibilityChanged(android.view.View.VISIBLE)
+        val scale = android.animation.ValueAnimator::class.java.getDeclaredMethod(
+            "setDurationScale",
+            java.lang.Float.TYPE,
+        )
+        try {
+            scale.invoke(null, 0f)
+            org.junit.Assert.assertFalse(android.animation.ValueAnimator.areAnimatorsEnabled())
+            view.setOpen(true)
+            org.junit.Assert.assertEquals(android.view.View.VISIBLE, view.visibility)
+            org.junit.Assert.assertEquals(1f, view.alpha)
+            view.setOpen(false)
+            org.junit.Assert.assertEquals(android.view.View.GONE, view.visibility)
+            org.junit.Assert.assertEquals(0f, view.alpha)
+        } finally {
+            scale.invoke(null, 1f)
+            activity.pause().stop().destroy()
+        }
+    }
 }
