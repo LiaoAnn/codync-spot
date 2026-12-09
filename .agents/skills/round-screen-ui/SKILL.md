@@ -51,6 +51,8 @@ from the top or bottom edge shows them for a moment, then they hide again. minSd
   only when explicitly enabled, attached, visible in the viewport, in the foreground and the system
   animator duration scale is nonzero. Cancel pending callbacks immediately when a gate closes;
   resume with one loop only. Reuse paints, paths, grid data and callbacks; no per-frame allocations.
+- The unpaired full-screen character may gently look around and blink while waiting (#61), with
+  idle meaning, fixed position and the same visibility, foreground and animation-scale gates.
 - All other continuous animations (spinners, pulsing, marquees) remain prohibited. State changes may
   use a short fade (≤ 200 ms). Avoid static bright areas (burn-in).
 

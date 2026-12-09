@@ -93,6 +93,7 @@ internal class FullScreenStateView(
     /** Shows [screen]; null hides the view. */
     fun show(screen: ShellScreen?) {
         this.screen = screen
+        avatar.setWaiting(screen == ShellScreen.Unpaired)
         visibility = if (screen == null) GONE else VISIBLE
         when (screen) {
             null -> Unit
