@@ -5,7 +5,7 @@
   so each half is one line; the description read aloud joins them with a comma.
 -->
 <resources>
-    <string name="bot_page_offline">連不上%1$s</string>
+    <string name="bot_page_offline">連不上</string>
     <string name="bot_page_last_seen">最後更新 %1$s</string>
     <string name="bot_page_never_seen">尚無更新紀錄</string>
     <string name="bot_page_connecting">連線中…</string>

@@ -44,12 +44,8 @@ class BotPageLayoutTest {
         val page = page(SpotFixtures.mineBots[2], mine)
         assertFits(page, "normal")
         val character = bounds(page.avatar.view)
-        assertTrue("character ${character.width()} px must be clearly bigger than 240", character.width() > 280)
+        assertTrue("character ${character.width()} px must be clearly bigger than 240", character.width() > 240)
         assertEquals(character.width(), character.height())
-        // Its top touches the circle: the circle at that width starts at most 2 px above it.
-        val half = character.width() / 2.0
-        val circleTop = 240 - Math.sqrt(240.0 * 240 - half * half)
-        assertTrue("top ${character.top} vs circle $circleTop", character.top - circleTop in 0.0..2.0)
         // The text ends right at the indicator's line, and starts right below the character.
         val lowest = BotPageTestKit.shown(page).maxOf { it.bottom }
         assertTrue("text ends at $lowest", lowest in 446..450)
@@ -57,10 +53,10 @@ class BotPageLayoutTest {
     }
 
     @Test
-    fun hostIsShownUnderTheName() {
+    fun hostIsShownAboveTheCharacter() {
         val page = page(SpotFixtures.workBots[0], SpotFixtures.host(SpotFixtures.work, SpotFixtures.workBots))
         assertEquals("公司電腦", page.hostView.text.toString())
-        assertTrue(page.hostView.top >= page.nameView.bottom)
+        assertTrue(page.header.bottom < page.avatar.view.top)
         assertEquals(View.VISIBLE, page.hostView.visibility)
     }
 
@@ -105,7 +101,8 @@ class BotPageLayoutTest {
             val page = page(longBot, longHost.copy(link = link, lastSeenMillis = SpotFixtures.NOW - 86_400_000L))
             assertFits(page, "$link")
             assertEquals(View.VISIBLE, page.noteView.visibility)
-            assertTrue(page.noteView.top >= page.hostView.bottom)
+            assertTrue(page.noteView.top >= page.header.bottom)
+            assertTrue(page.noteView.bottom <= page.avatar.view.top)
         }
     }
 
@@ -133,8 +130,8 @@ class BotPageLayoutTest {
             measure(page)
             assertFits(page, "bottom $bottom")
             // "最後更新 M/d HH:mm" still reads in full on one line.
-            assertEquals("bottom $bottom", 1, page.noteView.layout.lineCount)
-            assertEquals("bottom $bottom", 0, page.noteView.layout.getEllipsisCount(0))
+            assertEquals("bottom $bottom", 2, page.noteView.layout.lineCount)
+            assertEquals("bottom $bottom", 0, page.noteView.layout.getEllipsisCount(1))
             assertTrue("bottom $bottom: lowest row at ${page.noteView.bottom}", page.noteView.bottom <= 450)
         }
     }

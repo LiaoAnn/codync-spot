@@ -1,6 +1,7 @@
 package dev.codyncspot.ui.bot
 
 import android.graphics.BitmapFactory
+import android.widget.FrameLayout
 import dev.codyncspot.R
 import dev.codyncspot.RoundShot
 import dev.codyncspot.fake.SpotFixtures
@@ -33,10 +34,17 @@ class BotPageScreenshotTest {
     @After
     fun normalFont() = RuntimeEnvironment.setFontScale(1f)
 
-    private fun shot(name: String, bot: BotSummary, host: HostSnapshot) {
+    private fun shot(name: String, bot: BotSummary, host: HostSnapshot, dx: Int = 0, dy: Int = 0) {
         val page = BotPageTestKit.page(context, BotPageTestKit.official())
         page.bind(bot, host)
-        val file = RoundShot.capture(page, name)
+        page.setRoundViewport(240f - dx, 240f - dy, 240f, 450f - dy)
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(context.getColor(R.color.spot_background))
+            addView(page, FrameLayout.LayoutParams(480, 480))
+        }
+        page.translationX = dx.toFloat()
+        page.translationY = dy.toFloat()
+        val file = RoundShot.capture(root, name)
         BotPageTestKit.assertFits(page, name)
         // The page paints its own dark background over the whole circle, the indicator's strip included.
         assertEquals(context.getColor(R.color.spot_background), BitmapFactory.decodeFile(file.path).getPixel(240, 470))
@@ -116,5 +124,18 @@ class BotPageScreenshotTest {
             odd.bots[0],
             odd.copy(link = HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED)),
         )
+    }
+
+    @Test
+    fun headerEdgeCases() {
+        shot("bot-header-long-host", lead, odd)
+        shot("bot-host-offline-no-time", lead, mine.copy(link = HostLink.Offline, lastSeenMillis = null))
+        RuntimeEnvironment.setFontScale(1.3f)
+        shot("bot-header-long-host-font-1.3", lead, odd)
+        shot("bot-host-offline-font-1.3", odd.bots[0], odd.copy(link = HostLink.Offline))
+        shot("bot-host-update-font-1.3", odd.bots[0], odd.copy(link = HostLink.UpdateNeeded(UpdateSide.HOST)))
+        val problem = odd.copy(link = HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED))
+        shot("bot-header-shift-up-left-font-1.3", odd.bots[0], problem, -4, -4)
+        shot("bot-header-shift-down-right-font-1.3", odd.bots[0], problem, 4, 4)
     }
 }

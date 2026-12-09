@@ -31,7 +31,7 @@ internal class BotPageText(
         return when (val link = host.link) {
             HostLink.Connected -> HostLines(name, null)
             HostLink.Connecting -> HostLines(name, context.getString(R.string.bot_page_connecting))
-            HostLink.Offline -> HostLines(context.getString(R.string.bot_page_offline, name), lastSeen(host))
+            HostLink.Offline -> HostLines(name, context.getString(R.string.bot_page_offline) + "\n" + lastSeen(host))
             is HostLink.NeedsPairing -> HostLines(name, context.getString(pairing(link.reason)))
             is HostLink.UpdateNeeded -> HostLines(name, context.getString(update(link.side)))
         }
