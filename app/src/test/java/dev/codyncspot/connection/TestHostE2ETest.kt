@@ -7,8 +7,12 @@ import dev.codyncspot.data.SystemClock
 import dev.codyncspot.model.HostLink
 import dev.codyncspot.model.HostSnapshot
 import dev.codyncspot.model.PairingState
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -85,17 +89,43 @@ class TestHostE2ETest {
 
     /** Pairs with [host] through the real pairing channel; the computer's approval comes from its CLI. */
     private suspend fun pair(host: TestHost): Pair<PairedHost, String> {
-        val pairing = Json.parseToJsonElement(withContext(Dispatchers.IO) { call(host, "POST", "/pair") }) as JsonObject
+        // `codync-host pair --json` prints the JSON on its first line; a tip about reaching the host may follow.
+        val output = withContext(Dispatchers.IO) { call(host, "POST", "/pair") }
+        val pairing = Json.parseToJsonElement(output.lineSequence().first { it.startsWith("{") }) as JsonObject
         val link = pairing.getValue("pairingUrl").jsonPrimitive.content
-        var check: String? = null
-        val result = PairerImpl().pair(link, seed) { state ->
-            if (state is PairingState.AwaitingApproval) {
-                check = state.checkCode
-                call(host, "POST", "/approve/${state.checkCode}")
+        val check = CompletableDeferred<String>()
+        val result = coroutineScope {
+            // Like the person at the computer: once the Spot shows the code, approve it as soon as the computer asks
+            // (the question appears only when the `pair` request has arrived).
+            val approver = launch(Dispatchers.IO) { approve(host, check.await()) }
+            try {
+                PairerImpl().pair(link, seed) { state ->
+                    if (state is PairingState.AwaitingApproval) check.complete(state.checkCode)
+                }
+            } finally {
+                approver.cancel()
             }
         }
         assertTrue("paired", result is PairResult.Paired)
-        return (result as PairResult.Paired).host to requireNotNull(check)
+        return (result as PairResult.Paired).host to check.await()
+    }
+
+    private suspend fun approve(
+        host: TestHost,
+        code: String,
+    ) {
+        withTimeout(60_000) {
+            while (true) {
+                val request = Request
+                    .Builder()
+                    .url("${host.admin}/approve/$code")
+                    .post(ByteArray(0).toRequestBody())
+                    .build()
+                // The body may name the code: it is never read here.
+                if (admin.newCall(request).execute().use { it.isSuccessful }) break
+                delay(500)
+            }
+        }
     }
 
     private suspend fun HostConnection.until(
@@ -133,22 +163,29 @@ class TestHostE2ETest {
             try {
                 a.start()
                 b.start()
-                a.until("host 1 connected with an empty roster") { it.link == HostLink.Connected && it.rosterReady }
-                b.until("host 2 connected with an empty roster") { it.link == HostLink.Connected && it.rosterReady }
-                assertEquals(0, a.status.value.bots.size)
+                a.until("host 1 connected, roster caught up") { it.link == HostLink.Connected && it.rosterReady }
+                b.until("host 2 connected, roster caught up") { it.link == HostLink.Connected && it.rosterReady }
                 assertTrue(a.status.value.lastSeenMillis != null)
+                // A new host may come with bots of its own: count from what each showed first.
+                val startA = a.status.value.bots.size
+                val startB = b.status.value.bots.size
+                println("E2E: both connected; bots at start: host 1 = $startA, host 2 = $startB")
 
                 call(two, "POST", "/fake-bot")
-                b.until("host 2 shows its new bot") { it.bots.size == 1 }
-                assertEquals("host 1 is untouched", 0, a.status.value.bots.size)
-                assertEquals(pairedTwo.id, b.status.value.bots.single().key.host)
+                b.until("host 2 shows its new bot") { it.bots.size == startB + 1 }
+                assertEquals("host 1 is untouched", startA, a.status.value.bots.size)
+                assertTrue(b.status.value.bots.all { it.key.host == pairedTwo.id })
+                assertTrue(a.status.value.bots.all { it.key.host == pairedOne.id })
 
+                val stopped = System.nanoTime()
                 call(two, "POST", "/stop")
                 b.until("host 2 offline within 45 s", 45_000) { it.link == HostLink.Offline }
-                assertEquals("host 2 keeps its last bots", 1, b.status.value.bots.size)
+                println("E2E: host 2 stopped -> Offline after ${(System.nanoTime() - stopped) / 1_000_000} ms")
+                assertEquals("host 2 keeps its last bots", startB + 1, b.status.value.bots.size)
                 assertEquals(HostLink.Connected, a.status.value.link)
                 call(one, "POST", "/fake-bot")
-                a.until("host 1 still follows its bots") { it.bots.size == 1 }
+                a.until("host 1 still follows its bots") { it.bots.size == startA + 1 }
+                println("E2E: host 1 still connected and updated while host 2 was down")
 
                 // A start is a new host with a new identity: this pairing is gone.
                 call(two, "POST", "/start")
