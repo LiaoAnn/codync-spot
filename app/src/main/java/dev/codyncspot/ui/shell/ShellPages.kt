@@ -4,8 +4,10 @@ import android.content.Context
 import android.view.View
 import dev.codyncspot.model.BotKey
 import dev.codyncspot.model.BotSummary
+import dev.codyncspot.model.HostHealthSummary
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostSnapshot
+import dev.codyncspot.model.OverviewGridPage
 import dev.codyncspot.model.OverviewPage
 
 /**
@@ -37,16 +39,36 @@ interface ShellPage {
     )
 }
 
-/** One overview page (#20): up to four bots of one host. */
+/** Overview page boundary: legacy host pages remain usable until #51 switches to the mixed grid. */
 interface ShellOverviewPage : ShellPage {
+    /** Legacy path used by the existing adapter only; never a fallback for mixed pages. */
     fun bind(page: OverviewPage)
 
+    /**
+     * Mixed page, selected scope (page.scope) and health of the entire selected range, including empty hosts.
+     * Resolve a Single header name from health.hosts; All always names the scope, never a current host.
+     * Each slot owns its host and freshness. Do not invoke legacy host-long-press or host accessibility actions
+     * in this mode: forgetting belongs to a specific selector row and its confirmation.
+     * Existing adapters deliberately fail until #49 implements this and #51 switches the shell over.
+     */
+    fun bind(page: OverviewGridPage, health: HostHealthSummary): Unit =
+        throw UnsupportedOperationException("Mixed overview binding is not implemented")
+
+    /** Header requests null focus; a range-health action may focus a specific host. Never a forget request. */
+    var onHostSelectorRequested: (focusHostId: HostId?) -> Unit
+        get() = throw UnsupportedOperationException("Host selector callback is not implemented")
+        set(_) {
+            throw UnsupportedOperationException("Host selector callback is not implemented")
+        }
+
     var onBotTapped: (BotKey) -> Unit
+
+    /** Legacy single-host mode only; mixed-mode adapters must not emit this event. */
     var onHostLongPressed: (HostId) -> Unit
 
     /**
-     * A named accessibility action on the page's host (the 3 s long press is hard with a screen reader); null
-     * removes it. The shell opens the forget confirmation from it, never forgets directly.
+     * Legacy single-host mode only. A named accessibility action on the page's host (the 3 s long press is hard
+     * with a screen reader); null removes it. The shell opens the forget confirmation from it, never forgets directly.
      */
     fun setHostAccessibilityAction(
         label: CharSequence,

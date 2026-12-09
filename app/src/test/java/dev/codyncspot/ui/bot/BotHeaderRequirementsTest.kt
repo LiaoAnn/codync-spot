@@ -67,6 +67,11 @@ class BotHeaderRequirementsTest {
             BotPageTestKit.assertFits(page, label)
             assertArrowClearance(page, label, dx, dy)
             assertTrue(page.header.bottom < page.avatar.view.top)
+            val rowTop = minOf(
+                page.nameView.top,
+                if (page.dot.view.visibility == View.VISIBLE) page.dot.view.top else page.nameView.top,
+            )
+            assertTrue("$label name and dot retain their gap", rowTop >= page.avatar.view.bottom + 12)
             assertEquals(2, page.header.childCount)
             for (child in listOf(page.header.icon, page.header.name)) {
                 val rect = bounds(child).apply { offset(page.header.left, page.header.top) }

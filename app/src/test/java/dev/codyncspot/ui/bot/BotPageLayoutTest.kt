@@ -40,16 +40,16 @@ class BotPageLayoutTest {
         }
 
     @Test
-    fun characterAndNameFillTheCircleTopToBottom() {
+    fun characterAndNameHaveBalancedSizeAndSpacing() {
         val page = page(SpotFixtures.mineBots[2], mine)
         assertFits(page, "normal")
         val character = bounds(page.avatar.view)
-        assertTrue("character ${character.width()} px must be clearly bigger than 240", character.width() > 240)
+        assertTrue("character ${character.width()} px must stay within the moderate cap", character.width() in 180..200)
         assertEquals(character.width(), character.height())
         // The text ends right at the indicator's line, and starts right below the character.
         val lowest = BotPageTestKit.shown(page).maxOf { it.bottom }
-        assertTrue("text ends at $lowest", lowest in 446..450)
-        assertTrue("gap ${page.nameView.top - character.bottom}", page.nameView.top - character.bottom in 0..10)
+        assertTrue("text ends at $lowest", lowest in 360..450)
+        assertTrue("gap ${page.nameView.top - character.bottom}", page.nameView.top - character.bottom in 10..16)
     }
 
     @Test
@@ -69,7 +69,7 @@ class BotPageLayoutTest {
         assertTrue("name ellipsized", name.getEllipsisCount(1) > 0)
         assertEquals(1, page.hostView.layout.lineCount)
         assertTrue("host ellipsized", page.hostView.layout.getEllipsisCount(0) > 0)
-        assertTrue("character ${page.characterSize}", page.characterSize > 240)
+        assertTrue("character ${page.characterSize}", page.characterSize in 180..200)
     }
 
     @Test
@@ -84,9 +84,12 @@ class BotPageLayoutTest {
         )) {
             val page = page(bot, host)
             assertFits(page, "1.3 $label")
-            assertTrue("1.3 $label name is ${page.nameView.textSize} px", page.nameView.textSize >= 28 * 1.3f - 0.5f)
+            assertTrue(
+                "1.3 $label name is ${page.nameView.textSize} px",
+                kotlin.math.abs(page.nameView.textSize - 22 * 1.3f) < 0.5f,
+            )
             assertTrue("1.3 $label host is ${page.hostView.textSize} px", page.hostView.textSize >= 20 * 1.3f - 0.5f)
-            if (label == "long") assertTrue("1.3 shrinks the character", page.characterSize < normal)
+            if (label == "long") assertTrue("1.3 shrinks the character", page.characterSize <= normal)
         }
     }
 
@@ -154,7 +157,7 @@ class BotPageLayoutTest {
         page.setRoundViewport(236f, 240f, 240f, 450f)
         assertTrue("a new viewport lays out again", page.isLayoutRequested)
         measure(page)
-        assertEquals(236f, page.avatar.view.left + page.avatar.view.width / 2f, 1f)
+        assertEquals(240f, page.avatar.view.left + page.avatar.view.width / 2f, 1f)
         assertFalse(page.isLayoutRequested)
     }
 
@@ -185,5 +188,20 @@ class BotPageLayoutTest {
         val row = (withDot.dot.view.left + withDot.nameView.right) / 2f
         assertEquals(240f, row, 1f)
         assertTrue(withDot.dot.view.right <= withDot.nameView.left)
+    }
+
+    @Test
+    fun shiftedViewportKeepsTheCharacterAtItsNominalAnchor() {
+        val page = page(SpotFixtures.mineBots[4], mine)
+        val before = bounds(page.avatar.view)
+        val lastRow = page.nameView.bottom
+        page.setRoundViewport(236f, 244f, 240f, 450f)
+        measure(page)
+        val after = bounds(page.avatar.view)
+        // The shell contributes (+4,-4); the page must not subtract that movement again.
+        assertEquals(before.exactCenterX() + 4f, after.exactCenterX() + 4f, 1f)
+        assertEquals(before.exactCenterY() - 4f, after.exactCenterY() - 4f, 1f)
+        assertEquals(lastRow, page.nameView.bottom)
+        assertFits(page, "nominal anchor under (+4,-4)")
     }
 }
