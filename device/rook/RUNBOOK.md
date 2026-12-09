@@ -147,7 +147,7 @@ amonet 只支援 **Fire OS 5.5.6.9 / 5.5.5.2 / 5.5.3.4**，其他版本會被拒
    ```
    adb shell "logcat -d | grep -o -E 'https://login\.tailscale\.com/a/[A-Za-z0-9]+' | tail -1"
    ```
-   👤 使用者用**原本 tailnet 的帳號**登入。第一台用的是 GitHub 帳號 `liaoann.github`。**選錯登入方式會建出一個新的 tailnet**。登入後按 Connect。
+   👤 使用者用**原本 tailnet 的帳號**登入。（第一台用的是 tailnet 擁有者的 GitHub 登入）。**選錯登入方式會建出一個新的 tailnet**。登入後按 Connect。
 5. 開機自動連線，以下兩項設定都需要：
    ```
    adb shell "settings put secure always_on_vpn_app com.tailscale.ipn; settings put secure always_on_vpn_lockdown 0"

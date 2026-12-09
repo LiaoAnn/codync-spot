@@ -4,7 +4,8 @@
 set -uo pipefail
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;; esac
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SPOT_IP="${SPOT_IP:-100.126.98.121}"
+SPOT_SERIAL="${SPOT_SERIAL:-$(sed -n 's/^SPOT_SERIAL=//p' "$ROOT/dev/spot.env" 2>/dev/null | tail -1)}"
+SPOT_IP="${SPOT_IP:-${SPOT_SERIAL%:*}}"
 fail=0
 ok()   { printf '  ok    %s\n' "$*"; }
 bad()  { printf '  FAIL  %s\n' "$*"; fail=1; }
@@ -39,7 +40,8 @@ if command -v tailscale >/dev/null && tailscale status >/dev/null 2>&1; then ok 
 elif grep -qi microsoft /proc/version 2>/dev/null; then ok "tailscale: via Windows (WSL)"
 else warn "tailscale not found/up on this host: the Spot is only reachable over the tailnet"; fi
 
-if timeout 4 bash -c "echo > /dev/tcp/$SPOT_IP/5555" 2>/dev/null; then ok "Spot adb reachable at $SPOT_IP:5555"
+if [ -z "$SPOT_IP" ]; then warn "Spot address not set (dev/spot.env, owner only): skipping the Spot check. Building still works."
+elif timeout 4 bash -c "echo > /dev/tcp/$SPOT_IP/5555" 2>/dev/null; then ok "Spot adb reachable at $SPOT_IP:5555"
 else warn "can't reach Spot at $SPOT_IP:5555 (Spot off, or this host not on the tailnet). Building still works."; fi
 
 if timeout 20 curl -fsS -o /dev/null https://dl.google.com/android/repository/repository2-3.xml; then ok "internet (dl.google.com)"

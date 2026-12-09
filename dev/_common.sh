@@ -34,7 +34,13 @@ else
   fi
 fi
 
-SPOT_SERIAL="${SPOT_SERIAL:-100.126.98.121:5555}"
+# The Spot's adb address (its Tailscale IPv4 and port 5555) is private: it comes from the environment
+# or the owner's untracked dev/spot.env (copy dev/spot.env.example). Only ./dev/adb, ./dev/screenshot,
+# ./dev/install-spot and ./dev/doctor need it.
+if [ -z "${SPOT_SERIAL:-}" ] && [ -f "$ROOT/dev/spot.env" ]; then
+  SPOT_SERIAL="$(sed -n 's/^SPOT_SERIAL=//p' "$ROOT/dev/spot.env" | tail -1)"
+fi
+SPOT_SERIAL="${SPOT_SERIAL:-}"
 SPOT_LOCK=/locks/spot.lock
 
 # Host only: make sure the shared volumes exist.
@@ -62,8 +68,15 @@ in_container() {
 }
 
 # Inside the container: make sure adb is connected to the Spot.
+need_spot() {
+  [ -n "$SPOT_SERIAL" ] && return 0
+  echo "[dev] The Spot's adb address isn't set: cp dev/spot.env.example dev/spot.env and fill in SPOT_SERIAL (owner only)." >&2
+  exit 1
+}
+
 spot_connect() {
   local state="" i
+  need_spot
   for i in 1 2 3 4 5; do
     # 9>&- : never let a freshly started adb server inherit the Spot lock fd.
     adb connect "$SPOT_SERIAL" >/dev/null 2>&1 9>&- || true
