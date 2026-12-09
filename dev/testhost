@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ./dev/testhost status|pair|approve <code>|fake-bot|bots|token|logs   (and up|down on your own machine)
+# ./dev/testhost status|pair|approve <code>|fake-bot|token|logs   (and up|down on your own machine)
 # This worktree's throwaway codync-host v2.58.3 (NOT the real brain/codync hosts).
 # From the dev container its API is $CODYNC_TESTHOST_URL; the commands below go through its admin
 # helper ($CODYNC_TESTHOST_ADMIN, .devcontainer/testhost/testhost.py).
@@ -29,8 +29,7 @@ case "$cmd" in
   pair)     c -X POST "$A/pair" ;;
   approve)  c -X POST "$A/approve/${2:?usage: approve <code>}" ;;
   fake-bot) c -X POST "$A/fake-bot"; echo ;;
-  bots)     c "$A/bots"; echo ;;
   token)    c "$A/token" ;;
   logs)     c "$A/logs" ;;
-  *) echo "usage: $0 status|pair|approve <code>|fake-bot|bots|token|logs  (up|down: own machine only)" >&2; exit 2 ;;
+  *) echo "usage: $0 status|pair|approve <code>|fake-bot|token|logs  (up|down: own machine only)" >&2; exit 2 ;;
 esac

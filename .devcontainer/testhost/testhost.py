@@ -13,7 +13,6 @@ Docker in reach). The admin API is reachable only inside this worktree's compose
   POST /pair            codync-host pair --json
   POST /approve/<code>  codync-host access approve <code>
   POST /fake-bot        create a bot running upstream fake_agent.py
-  GET  /bots            the host's bot list (GET /api/bots)
   GET  /logs            the last 200 lines of the host's log
 """
 import hashlib
@@ -25,7 +24,6 @@ import subprocess
 import sys
 import tarfile
 import threading
-import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -47,6 +45,9 @@ HOME = os.environ.get("CODYNC_HOME", "/data")
 PORT = int(os.environ.get("PORT", "19222"))
 API = f"http://127.0.0.1:{PORT}"
 CLOUD = os.environ.get("CODYNC_TESTHOST_CLOUD", "off")
+# With the cloud off, point the host's cloud and relay at a closed local port, so it never registers
+# a new computer with the Codync cloud (api.codync.dev) for every worktree.
+NO_CLOUD = {"CODYNC_CLOUD_URL": "http://127.0.0.1:9", "CODYNC_RELAY_URL": "http://127.0.0.1:9"}
 
 
 def fetch(url, sha256):
@@ -101,21 +102,10 @@ def run(*cmd):
 
 def ready():
     try:
-        api("GET", "/api/bots")
+        api("POST", "/api/hello", {})
         return True
     except Exception:
         return False
-
-
-def set_cloud():
-    """Apply CODYNC_TESTHOST_CLOUD once the host is up (default off: no cloud registration)."""
-    for _ in range(120):
-        if ready():
-            break
-        time.sleep(1)
-    flag = "--enable" if CLOUD == "on" else "--disable"
-    code, out = run(BIN, "cloud", flag, "--port", str(PORT))
-    print(f"[testhost] cloud {flag}: exit {'ok' if code == 200 else 'failed'}: {out.decode().strip()}", flush=True)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -132,9 +122,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200 if ready() else 503, b"ok\n" if ready() else b"starting\n")
             if self.path == "/token":
                 return self.reply(200, (token() + "\n").encode())
-            if self.path == "/bots":
-                code, body = api("GET", "/api/bots")
-                return self.reply(code, body, "application/json")
             if self.path == "/logs":
                 with open(os.path.join(HOME, "host.log"), "rb") as f:
                     lines = [ln for ln in f.read().splitlines() if b"keep the machine awake" not in ln]
@@ -169,8 +156,9 @@ class Handler(BaseHTTPRequestHandler):
 def serve():
     """codync-host serve, its output to stdout and to HOME/host.log; exits the container with it."""
     os.makedirs(HOME, exist_ok=True)
+    env = dict(os.environ, **({} if CLOUD == "on" else NO_CLOUD))
     proc = subprocess.Popen([BIN, "serve", "--bind", "0.0.0.0", "--port", str(PORT)],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
     with open(os.path.join(HOME, "host.log"), "ab", buffering=0) as log:
         for line in proc.stdout:
             sys.stdout.buffer.write(line)
@@ -182,5 +170,4 @@ def serve():
 if __name__ == "__main__":
     install()
     threading.Thread(target=serve, daemon=True).start()
-    threading.Thread(target=set_cloud, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", 19223), Handler).serve_forever()
