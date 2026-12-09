@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# ./dev/testhost <command> — this worktree's throwaway Codync test host (codync-host v2.58.3 with a
-# fake bot). NEVER a real host. Commands:
+# ./dev/testhost [--host 2] <command> — this worktree's throwaway Codync test hosts (codync-host
+# v2.58.3 with a fake bot). NEVER a real host. Commands:
 #   status            wait until it answers (up to 2 min); exit 0 when up
 #   start | stop      start a fresh, empty host / stop it
 #   restart           stop, wipe and start: a new empty host
@@ -10,37 +10,55 @@
 #   token             the host's local API token (throwaway)
 #   logs              the host's last 200 log lines
 #   up | down         your own machine only: create / remove the test host container
-# In the dev container the host is $CODYNC_TESTHOST_URL; these commands go through its admin helper
-# $CODYNC_TESTHOST_ADMIN (.devcontainer/testhost/testhost.py). On the shared dev pool the container
-# starts with the sandbox.
+# Two independent test hosts, for tests with two hosts at once: without --host (or with --host 1)
+# the first one (service `testhost`, $CODYNC_TESTHOST_URL); with --host 2 the second one (service
+# `testhost2`, $CODYNC_TESTHOST2_URL). Each has its own identity (computerId, keys), bots and
+# pairings; restarting one doesn't touch the other. Example: ./dev/testhost --host 2 fake-bot
+# In the dev container the commands go through the host's admin helper ($CODYNC_TESTHOST_ADMIN or
+# $CODYNC_TESTHOST2_ADMIN, .devcontainer/testhost/testhost.py). On the shared dev pool both test
+# host containers start with the sandbox.
 source "$(dirname "$0")/_common.sh"
+usage() { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 2; }
+n=1 args=("$@")
+if [ "${1:-}" = --host ]; then
+  n="${2:-}"
+  shift 2 || usage
+fi
+case "$n" in
+  1) svc=testhost  URL="${CODYNC_TESTHOST_URL:-}"  A="${CODYNC_TESTHOST_ADMIN:-}"  flag="" ;;
+  2) svc=testhost2 URL="${CODYNC_TESTHOST2_URL:-}" A="${CODYNC_TESTHOST2_ADMIN:-}" flag=" --host 2" ;;
+  *) usage ;;
+esac
 cmd="${1:-}"
+case "$cmd" in
+  -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;;
+esac
 if [ "$MODE" = local ] && { [ "$cmd" = up ] || [ "$cmd" = down ]; }; then
   T=("${COMPOSE[@]}" --profile testhost)
   case "$cmd" in
-    up)   ensure_volumes; exec "${T[@]}" up -d testhost ;;
-    down) exec "${T[@]}" rm -sf testhost ;;
+    up)   ensure_volumes; exec "${T[@]}" up -d "$svc" ;;
+    down) exec "${T[@]}" rm -sf "$svc" ;;
   esac
 fi
 if [ "$MODE" = pool ] && { [ "$cmd" = up ] || [ "$cmd" = down ]; }; then
-  echo "[dev] shared dev pool: the test host container comes with the sandbox; use start/stop/restart." >&2
+  echo "[dev] shared dev pool: the test host containers come with the sandbox; use start/stop/restart." >&2
   exit 0
 fi
-in_container "$@"
-A="${CODYNC_TESTHOST_ADMIN:?not set: is this the dev container?}"
-c() { curl -fsS --max-time 60 "$@" || { echo "[dev] test host admin not answering at $A (./dev/testhost status)" >&2; exit 1; }; }
+in_container "${args[@]}"
+[ -n "$A" ] || { echo "[dev] test host$flag admin URL not set: is this the dev container? (one made before the second test host existed: ./dev/down, then ./dev/up)" >&2; exit 1; }
+c() { curl -fsS --max-time 60 "$@" || { echo "[dev] test host$flag admin not answering at $A (./dev/testhost$flag status)" >&2; exit 1; }; }
 case "$cmd" in
   status)
     for _ in $(seq 60); do
-      if curl -fsS --max-time 5 "$A/health" >/dev/null 2>&1; then echo "test host up at $CODYNC_TESTHOST_URL"; exit 0; fi
+      if curl -fsS --max-time 5 "$A/health" >/dev/null 2>&1; then echo "test host$flag up at $URL"; exit 0; fi
       sleep 2
     done
-    echo "test host not ready at $CODYNC_TESTHOST_URL (./dev/testhost logs, ./dev/testhost start)" >&2; exit 1 ;;
+    echo "test host$flag not ready at $URL (./dev/testhost$flag logs, ./dev/testhost$flag start)" >&2; exit 1 ;;
   start|stop|restart) c -X POST "$A/$cmd" ;;
   pair)     c -X POST "$A/pair" ;;
   approve)  c -X POST "$A/approve/${2:?usage: approve <code>}" ;;
   fake-bot) c -X POST "$A/fake-bot"; echo ;;
   token)    c "$A/token" ;;
   logs)     c "$A/logs" ;;
-  *) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
+  *) usage ;;
 esac

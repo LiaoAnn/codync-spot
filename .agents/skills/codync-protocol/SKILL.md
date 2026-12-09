@@ -30,6 +30,9 @@ no permission answers, no terminal or screen, no bot, thread or settings changes
    ./dev/testhost logs
    ./dev/testhost restart       # a new, empty host (stop / start also work)
    ```
+   A second, independent test host for two-host tests (e.g. one host drops, the other stays):
+   the same commands with `--host 2` (`./dev/testhost --host 2 pair`, `… --host 2 restart`), at
+   `$CODYNC_TESTHOST2_URL`. Its own identity (computerId, keys), bots and pairings.
    Inside the dev container the test host is `$CODYNC_TESTHOST_URL` (Bearer token for its local
    API: `./dev/testhost token`). It is NOT in an account, and its Codync cloud relay is off, so the
    pairing link's `urls` point straight at it inside this sandbox. `./dev/testhost restart` (or a new

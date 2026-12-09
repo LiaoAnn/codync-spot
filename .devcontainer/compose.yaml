@@ -23,6 +23,9 @@ services:
       # This worktree's throwaway test host (service `testhost` below), and its admin helper.
       CODYNC_TESTHOST_URL: http://testhost:19222
       CODYNC_TESTHOST_ADMIN: http://testhost:19223
+      # A second, independent test host (service `testhost2`), for tests with two hosts at once.
+      CODYNC_TESTHOST2_URL: http://testhost2:19222
+      CODYNC_TESTHOST2_ADMIN: http://testhost2:19223
     volumes:
       - ..:/workspace
       - gradle:/gradle            # shared Gradle cache (all worktrees)
@@ -30,7 +33,7 @@ services:
   # Throwaway Codync host v2.58.3 with upstream fake_agent.py. Starts with the sandbox; ./dev/testhost
   # talks to it. No image build: a pinned public Python image runs testhost/testhost.py, which
   # downloads the host (sha256 checked). Its data is a tmpfs: recreating the container wipes it.
-  testhost:
+  testhost: &testhost
     # python:3.12-slim-bookworm (Docker Hub official), digest pinned.
     image: python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
     command: ["python3", "-u", "/opt/testhost/testhost.py"]
@@ -48,6 +51,12 @@ services:
       # off (default): the test host never registers with the Codync cloud relay. on: it does, like a
       # normal host (needed only to reach it from a real device through the relay).
       CODYNC_TESTHOST_CLOUD: ${CODYNC_TESTHOST_CLOUD:-off}
+
+  # A second throwaway test host, the same as `testhost` (same image, script and settings) but its own
+  # container: its own tmpfs, so its own identity (computerId, keys), bots and pairings. `./dev/testhost
+  # --host 2 …` talks to it. It shares `testhost-cache` (testhost.py downloads safely side by side).
+  testhost2:
+    <<: *testhost
 
 volumes:
   gradle: { external: true, name: codync-spot-gradle }
