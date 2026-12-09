@@ -14,20 +14,27 @@ description: Use when implementing or debugging Codync pairing, X-Wing handshake
   Read it; don't copy big chunks without keeping the Apache-2.0 notice.
 - Host behaviour: `host/src/` in the same repo.
 
+## Read-only
+The app shows the bot list and bot status only. Implement just what that needs (pairing, handshake,
+frames, `hello`, the `events` subscription and read calls). No write calls: no sending messages,
+no permission answers, no terminal or screen, no bot, thread or settings changes, no host admin.
+
 ## Order of work
 1. Pure-Kotlin code + unit tests against the vectors (`./dev/gradle :app:testDebugUnitTest`).
 2. End to end against the throwaway host:
    ```sh
-   ./dev/testhost up
+   ./dev/testhost status        # starts with the sandbox (own machine: ./dev/testhost up first)
    ./dev/testhost pair          # JSON with pairingUrl (codync://pair?v=4...) — do not commit it
    ./dev/testhost fake-bot      # a bot running upstream fake_agent.py
    ./dev/testhost approve 123456   # the 6 digits the client shows, within 90 s
    ./dev/testhost logs
    ```
-   Inside the dev container the host's local API is `$CODYNC_TESTHOST_URL`
-   (Bearer token: `./dev/testhost token`). The test host is NOT in an account and registers with
-   the public relay `api.codync.dev`, like any host. `./dev/testhost down` wipes it (tmpfs).
-3. Only then try on the Spot (`./dev/install-spot`), still against the test host.
+   Inside the dev container the test host is `$CODYNC_TESTHOST_URL` (Bearer token for its local
+   API: `./dev/testhost token`). It is NOT in an account, and its Codync cloud relay is off, so the
+   pairing link's `urls` point straight at it inside this sandbox. Recreating its container wipes it
+   (tmpfs). The fake bot is used only to have a bot whose status changes; don't drive it from the app.
+3. Only then try on the Spot (`./dev/install-spot`, from a machine on the tailnet). The Spot can't
+   reach a pool sandbox's test host; on the pool, stop at step 2 and leave the device check to the owner.
 
 The fake agent: one text chunk, one tool call needing permission (Allow/Always/Reject), then a final reply.
 

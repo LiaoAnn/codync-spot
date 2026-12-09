@@ -1,6 +1,9 @@
 package dev.codyncspot
 
 import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.view.Gravity
+import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,5 +30,24 @@ class RoundScreenshotTest {
         val image = BitmapFactory.decodeFile(file.path)
         assertEquals(RoundShot.SIZE, image.width)
         assertEquals(RoundShot.SIZE, image.height)
+    }
+
+    /** Reference: a full-bleed light frame, so the radius-240 mask (no inset) is visible. */
+    @Test
+    fun fullCircleReference() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        val view = TextView(activity).apply {
+            text = "480 × 480\nradius 240, no inset"
+            textSize = 28f
+            gravity = Gravity.CENTER
+            setTextColor(Color.BLACK)
+            setBackgroundColor(Color.rgb(0x9C, 0xD4, 0xFF))
+        }
+        val image = BitmapFactory.decodeFile(RoundShot.capture(view, "reference-full-circle").path)
+        // Inside the circle, right at its edge: the view's colour. Corners: black.
+        assertEquals(Color.rgb(0x9C, 0xD4, 0xFF), image.getPixel(240, 1))
+        assertEquals(Color.rgb(0x9C, 0xD4, 0xFF), image.getPixel(1, 240))
+        assertEquals(Color.BLACK, image.getPixel(0, 0))
+        assertEquals(Color.BLACK, image.getPixel(479, 479))
     }
 }

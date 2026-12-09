@@ -12,7 +12,11 @@
 ./dev/check           # 格式 + detekt + lint + 測試 + 建置
 ./dev/install-spot    # 裝到 Spot 並開啟（有鎖，一次一個）
 ./dev/screenshot      # Spot 截圖
+./dev/round-shots     # 不用裝置：480×480 圓形截圖（screenshots/round/）
 ```
+
+在 homelab 的共用開發 pool（t3 的 worktree 討論串、Codync bot）裡，同樣的 `./dev/*` 會自動透過
+`wt-exec` 在每個 worktree 自己的沙箱執行；沙箱連不到 Spot，最後一關由你在 tailnet 上的電腦裝到 Spot 確認。
 
 也可以用 VS Code「Reopen in Container」。
 

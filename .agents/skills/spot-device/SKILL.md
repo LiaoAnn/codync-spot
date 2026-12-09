@@ -6,13 +6,15 @@ description: Use when installing, launching, screenshotting, rebooting or debugg
 # Working with the Echo Spot
 
 There is ONE Spot. Other threads may be using it. Take the lock for anything that changes it.
+Only from a machine on the tailnet: in the homelab's shared dev pool the Spot is out of reach (use
+`./dev/round-shots` there, skill `round-screen-ui`).
 
 ## Install and look
 ```sh
 ./dev/install-spot              # builds, waits for lock, installs, wakes screen, launches
 ./dev/screenshot shot.png       # then open shot.png and actually look at it
 ```
-The screenshot is 480×480 but the screen is a circle: anything outside the inner circle is not visible.
+The screenshot is 480×480 but the screen is the circle of radius 240: only the corners outside it are not visible.
 
 ## Other actions (hold the lock)
 ```sh

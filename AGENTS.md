@@ -1,8 +1,9 @@
 # AGENTS.md — codync-spot
 
 A custom Kotlin Android client for [Codync](https://github.com/leepokai/Codync), made for **one
-Amazon Echo Spot** (round 480×480 screen). It connects straight to the owner's codync-hosts. The UI is
-our own (bot list, one bot full screen, settings). The official Codync app is reference only.
+Amazon Echo Spot** (round 480×480 screen). It pairs with the owner's codync-hosts the way the phone app
+does, and only **shows** things: the bot list and each bot's status. The UI is our own (bot list, one
+bot full screen, settings). The official Codync app is reference only.
 
 Read this whole file before you start. Skills in `.agents/skills/` have step-by-step guides.
 
@@ -12,14 +13,22 @@ Read this whole file before you start. Skills in `.agents/skills/` have step-by-
    Android SDK, Node, Python packages or anything else on the host (WSL or Linux VM). No `sudo`.
    Need a new tool? Add it to `.devcontainer/Dockerfile` (pinned version + checksum + source comment).
 2. **Never touch the real Codync hosts** `brain` (100.71.231.94) and `codync` (100.65.234.19):
-   no connect, no pair, no SSH. Use the test host: `./dev/testhost`.
-3. **One Spot, one user at a time.** Install / reboot / change settings only through
+   no connect, no pair, no SSH. Never point a worktree, a test, a script or a build at a real
+   codync-host (no real host URL, pairing link or token in code, config, tests or env). Use this
+   worktree's own test host: `./dev/testhost`. Only the owner pairs the Spot with a real host.
+3. **Read-only Codync.** Pairing gives the app full control (Codync has no read-only pairing yet),
+   but the app uses only what it needs to show: the bot list and bot status (`hello`, the `events`
+   subscription and the read calls behind them). Don't implement write features: no sending
+   messages, no Allow/Reject of permissions, no terminal or screen, no creating, editing or deleting
+   bots, threads or settings, no host admin. If a feature seems to need a write call, ask the owner.
+4. **One Spot, one user at a time.** Install / reboot / change settings only through
    `./dev/install-spot` or inside `flock /locks/spot.lock …` (see skill `spot-device`).
-4. **Ask the owner first** before: changing `minSdk`/`targetSdk`, adding big dependencies,
+5. **Ask the owner first** before: changing `minSdk`/`targetSdk`, adding big dependencies,
    changing the device scripts in `device/rook/`, creating repos, changing host/VM settings (`.wslconfig`, VM resources).
-5. **`./dev/check` must pass before every commit.** Fix code; don't silence rules without a reason
+6. **`./dev/check` must pass before every commit.** Fix code; don't silence rules without a reason
    written next to the suppression.
-6. **Don't patch upstream Codync.** If upstream behaves oddly, write down what you saw and report it.
+7. **Don't patch upstream Codync.** If upstream behaves oddly, write down what you saw and report it.
+8. **Use the whole circle** (section 4b): no safe-area inset.
 
 ## 2. Commands
 
@@ -28,38 +37,47 @@ All work from the host *or* inside the container (they re-run themselves inside 
 | What | Command |
 |---|---|
 | Check this host can run everything | `./dev/doctor` |
-| Start this worktree's container | `./dev/up` (T3 runs it on worktree create) |
+| Start this worktree's container | `./dev/up` (T3 runs it on worktree create; pool: `wt-up`) |
+| Stop it but keep it | `./dev/settle` (T3 runs it when a thread settles; pool: `wt-settle`) |
 | Shell / one command in the container | `./dev/shell` / `./dev/shell '<cmd>'` |
 | Build APK | `./dev/gradle :app:assembleDebug` |
 | Unit tests | `./dev/gradle :app:testDebugUnitTest` |
-| **Everything before commit** | `./dev/check` (detekt+ktlint, Android lint, tests, build) |
+| **Everything before commit** | `./dev/check` (detekt+ktlint, Android lint, tests incl. round screenshots, build) |
+| **Round screenshots** (no device) | `./dev/round-shots` — then open `screenshots/round/*.png` and look |
 | Auto-fix formatting | `./dev/format` |
 | Install + launch on Spot | `./dev/install-spot` |
 | Screenshot of Spot | `./dev/screenshot [path.png]` — then look at the PNG |
 | adb (read-only things) | `./dev/adb <args>` |
-| Test Codync host | `./dev/testhost up / pair / approve <code> / fake-bot / token / logs / down` |
-| Stop this worktree's containers | `./dev/down` |
+| Test Codync host | `./dev/testhost status / pair / approve <code> / fake-bot / token / logs` (`up` / `down`: own machine only) |
+| Remove this worktree's containers | `./dev/down` (pool: `wt-down`) |
 
 Agents that use the `devcontainer-exec` skill: the container has label
 `devcontainer.local_folder=<worktree path>`, user `dev`, workdir `/workspace`.
 
 ## 3. Environment facts
 
-- `.devcontainer/compose.yaml`: service `dev` (JDK 21, Android SDK 37, build-tools 37.0.0, adb) and
-  service `testhost` (codync-host v2.58.3 + upstream `fake_agent.py`, profile `testhost`).
-- One compose project per worktree (`./dev/up` sets it). Parallel worktrees don't clash.
-- Shared between worktrees (external Docker volumes): Gradle cache `codync-spot-gradle`,
-  adb key `codync-spot-adbkeys` (already allowed on the Spot — **never delete**), lock `codync-spot-locks`.
-- `dev` uses host networking (Docker bridge networking drops big downloads on WSL; host networking also
-  means the container uses the host's Tailscale to reach the Spot).
-  One adb server on port 5038 is shared by all worktrees.
-- Test host is at `$CODYNC_TESTHOST_URL` inside the dev container (own localhost port per worktree).
+- `.devcontainer/compose.yaml` (runs anywhere, the shared dev pool included): service `dev` (JDK 21,
+  Android SDK 37, build-tools 37.0.0, adb) and service `testhost` (codync-host v2.58.3 + upstream
+  `fake_agent.py`, run by `.devcontainer/testhost/testhost.py` in a pinned Python image).
+- `.devcontainer/compose.local.yaml`: added by `./dev/*` on a machine of your own only: host
+  networking for `dev` (Docker bridge networking drops big downloads on WSL, and the host's Tailscale
+  reaches the Spot), the adb key and Spot lock volumes, `testhost` opt-in with localhost ports.
+  The pool refuses all of these, so never move them into `compose.yaml`.
+- One compose project per worktree. Parallel worktrees don't clash.
+- Shared between worktrees: Gradle cache `codync-spot-gradle`. On your own machine also the
+  adb key `codync-spot-adbkeys` (already allowed on the Spot — **never delete**) and lock `codync-spot-locks`.
+  One adb server on port 5038 is shared by all worktrees there.
+- Test host: `$CODYNC_TESTHOST_URL` (API and `/channel`) and `$CODYNC_TESTHOST_ADMIN` (helper for
+  `./dev/testhost`) inside the dev container. Its data is a tmpfs; its Codync cloud relay is off
+  (`CODYNC_TESTHOST_CLOUD=on` turns it on), so pairing links point straight at the test host.
 - Versions are pinned: Gradle 9.6.0 (wrapper checksum), AGP 9.4.1 (built-in Kotlin), detekt 1.23.8.
   Same toolchain as upstream Codync v2.58.3 `apps/android`.
 - Debug APKs are signed with `app/debug.keystore` (in git, debug only) so every worktree's build
   can replace the app on the Spot.
 
-## 3b. Hosts: WSL today, maybe a Linux VM later
+## 3b. Hosts: your own machine (WSL or a Linux VM) or the shared dev pool
+
+The shared dev pool has its own section (3c). The rest of this section is about a machine of your own.
 
 Nothing in `./dev/*` is WSL-specific. A new host needs only:
 - **x86_64** Linux, Docker Engine + Compose v2, usable without `sudo`; `git`.
@@ -71,12 +89,29 @@ Run `./dev/doctor` first. On a new host the adb key is new, so the owner taps **
 once. The Gradle cache starts empty (first build is slow). The Spot lock is per host: don't install
 from two hosts at the same time.
 
+## 3c. The homelab's shared dev pool (t3 threads and Codync bots)
+
+Each t3 thread or bot gets its own worktree and its own sandbox (this compose project) on a shared
+dev VM. The agent runs on the front machine, which has no Docker:
+
+- `./dev/*` notice the pool (`wt-exec` on PATH, no Docker) and re-run themselves in the sandbox's
+  `dev` container through `wt-exec`. `./dev/up` / `./dev/settle` / `./dev/down` call `wt-up` /
+  `wt-settle` / `wt-down`. A Codync bot runs the same scripts inside the sandbox with
+  `worktree_exec` (or `job_start` for long ones), e.g. `["./dev/round-shots"]`.
+- The test host starts with the sandbox; check it with `./dev/testhost status`.
+- What works: build, unit tests, detekt/lint, the test host, round screenshots.
+- What doesn't: the Spot. The sandbox isn't on the tailnet, so `./dev/install-spot`,
+  `./dev/screenshot` and `./dev/adb` fail. Finish UI work with round screenshots; the owner does the
+  final check on the real Spot.
+- Screenshots land in the worktree (`screenshots/round/`), which the agent can open directly.
+
 ## 4. The device: Echo Spot (`rook`)
 
 - LineageOS 18.1 = Android 11 = **API 30**. `minSdk 29`, `targetSdk 30`.
 - **32-bit only** (`armeabi-v7a`). Any native library must ship armeabi-v7a; we only package that ABI.
 - **~2 GB RAM**, slow CPU. Keep memory and work on the main thread small.
-- **480×480 round screen**, density 160 (mdpi, 1dp = 1px). Corners are not visible. See skill `round-screen-ui`.
+- **480×480 round screen**, density 160 (mdpi, 1dp = 1px). Corners are not visible. See section 4b
+  and skill `round-screen-ui`.
 - No Google Play services (no Firebase/FCM, no Play Integrity). **Camera does not work** (no QR scan).
 - ROM bugs: **built-in keyboard types numbers wrong** (avoid number entry; offer paste or +/- controls),
   **Bluetooth is unreliable**, **SELinux is permissive**.
@@ -85,6 +120,18 @@ from two hosts at the same time.
   reconnect after boot. Don't change it. The panel can get burn-in: avoid static bright UI for hours.
 - How the Spot was set up from stock, and how to redo it: `device/rook/RUNBOOK.md`. Only the owner runs it.
 - Network: Tailscale `echo-spot` 100.126.98.121, LAN 192.168.100.9.
+
+## 4b. Screen rule: use the whole circle
+
+The visible screen is the circle of radius **240 px** centred in the 480×480 frame. The Spot's bezel
+is already thick, so **there is no safe area and no inset**: lay out for that full circle and fill it
+as much as possible. Content may run right up to the circle's edge; shape lists, text and controls to
+the circle (wider in the middle, narrower near top and bottom) rather than shrinking everything into
+an inner square. Only what falls outside the circle (the frame's corners) is lost.
+
+Check every UI change with `./dev/round-shots`: it renders each screen at 480×480 (API 30, round,
+mdpi) and paints everything outside the radius-240 circle black, with no inset. Open the PNGs and
+look: is anything important cut by the circle, and is space near the edge wasted?
 
 ## 5. Code rules
 
@@ -99,6 +146,8 @@ from two hosts at the same time.
 ## 6. Done means
 
 1. `./dev/check` passes.
-2. If the UI changed: `./dev/install-spot`, `./dev/screenshot`, and you looked at the image.
+2. If the UI changed: `./dev/round-shots` and you looked at the images (add a test in
+   `RoundScreenshotTest` for a new screen or state). On a machine on the tailnet also
+   `./dev/install-spot` + `./dev/screenshot`; otherwise say the real-Spot check is left to the owner.
 3. If protocol code changed: unit tests with vectors + an end-to-end run against `./dev/testhost`.
 4. Report what you did, how you checked it, and what is not done.
