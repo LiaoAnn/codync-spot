@@ -33,7 +33,7 @@ android {
     }
 
     buildTypes {
-        // Debug builds (./dev/install-spot) are a separate app, "Codync Spot (dev)", next to the
+        // Debug builds (./dev/install-spot) are a separate app, "Spot Bot (dev)", next to the
         // release app that brain installs from main, so they never clash over the signing key.
         getByName("debug") {
             applicationIdSuffix = ".dev"

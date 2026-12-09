@@ -5,6 +5,10 @@ Amazon Echo Spot** (round 480×480 screen). It pairs with the owner's codync-hos
 does, and only **shows** things: the bot list and each bot's status. The UI is our own (bot list, one
 bot full screen, settings). The official Codync app is reference only.
 
+The app is called **Spot Bot** (upstream's `TRADEMARK.md` doesn't allow "Codync" in other apps' names; #26).
+The ids brain deploys by keep the old name for now: applicationId and package `dev.codyncspot`, the repo
+`codync-spot` and the release tags `spot-v<N>`. Changing them needs the homelab (the owner asks Bob).
+
 **Today the app is a skeleton** (one "Hello, Spot" screen). The bot list, the bot view and settings
 are planned: each comes as a GitHub issue (section 7).
 
@@ -168,10 +172,10 @@ dev VM. The agent runs on the front machine, which has no Docker:
   **Bluetooth is unreliable**, **SELinux is permissive**.
 - adb: always on at the Spot's Tailscale address, port 5555, tailnet only (setup in `device/rook/`). Key auth never expires.
   The address is private: `SPOT_SERIAL` in the owner's untracked `dev/spot.env` (template `dev/spot.env.example`).
-- **Two apps on the Spot.** The release app `dev.codyncspot` ("Codync Spot") runs main: every merge to
+- **Two apps on the Spot.** The release app `dev.codyncspot` ("Spot Bot") runs main: every merge to
   main becomes a signed GitHub Release `spot-v<N>` (`.github/workflows/spot-release.yml`) that the
   homelab's brain installs on its own within a few minutes. `./dev/install-spot` installs the debug app
-  `dev.codyncspot.dev` ("Codync Spot (dev)") next to it. Never uninstall or replace `dev.codyncspot`, and
+  `dev.codyncspot.dev` ("Spot Bot (dev)") next to it. Never uninstall or replace `dev.codyncspot`, and
   never change the `spot-release` workflow, the GitHub environment `spot-release` or the versionCode
   properties without the owner. Anything merged to main reaches the Spot: merge only what passed section 6.
 - The screen never turns off or dims: `device/rook/RUNBOOK.md` section 9 (also: with the screen off,

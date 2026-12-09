@@ -4,6 +4,7 @@ import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Canvas
 import android.os.Bundle
 import android.view.MotionEvent
 import android.view.VelocityTracker
@@ -12,6 +13,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.DecelerateInterpolator
+import dev.codyncspot.R
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -55,6 +57,7 @@ class SwipePager(
     var onSettled: () -> Unit = {}
     val isIdle: Boolean get() = mode == Mode.NONE && settle == null
 
+    private val arrows = PagerArrows()
     private val pages = LinkedHashMap<Int, ShellPage>()
     private var viewport = RoundViewport.DEFAULT
     private var shown = false
@@ -189,6 +192,7 @@ class SwipePager(
     }
 
     private fun updateActive() {
+        invalidate()
         pages.forEach { (index, page) -> if (!(shown && index == currentIndex)) page.setActive(false) }
         if (shown) pages[currentIndex]?.setActive(true)
     }
@@ -215,6 +219,11 @@ class SwipePager(
         val w = r - l
         pages.forEach { (index, page) -> page.view.layout(index * w, 0, index * w + w, b - t) }
         if (changed && settle == null && mode != Mode.HORIZONTAL) scrollTo(currentIndex * w, 0)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        super.dispatchDraw(canvas)
+        arrows.draw(canvas, this, count)
     }
 
     /** Sees every event, also when a page disallowed intercepting: the gesture's end always clears its state. */
@@ -442,6 +451,15 @@ class SwipePager(
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(info)
+        val hint = when {
+            count <= 1 -> null
+            currentIndex == 0 -> R.string.pager_has_next
+            currentIndex == count - 1 -> R.string.pager_has_previous
+            else -> R.string.pager_has_both
+        }
+        if (hint != null) {
+            info.contentDescription = listOfNotNull(info.contentDescription, context.getString(hint)).joinToString("，")
+        }
         info.isScrollable = count > 1
         if (currentIndex < count - 1) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
         if (currentIndex > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
