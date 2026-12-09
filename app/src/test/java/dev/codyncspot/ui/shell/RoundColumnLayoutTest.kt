@@ -20,7 +20,7 @@ class RoundColumnLayoutTest {
     /** A column right at the height limit, with the circle moved up by burn-in: no row may end up with no width. */
     @Test fun aColumnAtTheLimitDropsTheOptionalRowRatherThanSqueezingARowToNothing() {
         val column = RoundColumnLayout(context)
-        val optional = block(60)
+        val optional = block(100)
         column.addOptional(optional)
         val rows = List(3) { block(120) }
         rows.forEach { column.addView(it) }

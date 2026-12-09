@@ -8,15 +8,13 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
- * Full-screen rows spread between the upper and lower arcs. Widths follow each row's entire height.
+ * A compact full-screen group centred as a whole. Widths follow each row's entire height.
  * Anchors belong to this view, so the shell's burn-in translation still moves the content on screen.
  * The four-pixel movement envelope constrains boxes, without shrinking the circle to an inset.
  */
-@Suppress("TooManyFunctions") // Small ViewGroup lifecycle and measurement helpers keep the geometry readable.
 internal open class RoundColumnLayout(
     context: Context,
 ) : ViewGroup(context) {
@@ -71,46 +69,21 @@ internal open class RoundColumnLayout(
         }
     }
 
-    /** Try the upper arc first; long titles can grow inward before the optional character gives way. */
+    /** Keep related content together; circle constraints change row widths, never the nominal centre. */
     private fun spread(column: List<View>): Boolean {
-        val start = (TOP_DP * density).toInt()
-        val end = (MAX_TOP_DP * density).toInt()
-        return column.isEmpty() || (start..end step max(1, (STEP_DP * density).toInt())).any { top ->
-            arrange(column, top)
-        }
-    }
-
-    private fun arrange(column: List<View>, top: Int): Boolean {
+        if (column.isEmpty()) return true
         val widths = column.associateWith { chord(anchorY, anchorY) }.toMutableMap()
-        widths[column.first()] = chord(top.toFloat(), top.toFloat())
-        if (column.last() !in rigid) {
-            widths[column.last()] = min(widths.getValue(column.last()), BODY_WIDTH_DP * density)
-        }
         repeat(ROUNDS) {
             column.forEach { measureAt(it, widths.getValue(it)) }
-            val last = column.last()
-            val half = last.measuredWidth / 2f + sideways
-            val reach = sqrt(max(0f, circle.radius * circle.radius - half * half))
-            val bottom = floor(min(anchorY + reach - verticalShift, measuredHeight - BOTTOM_DP * density)).toInt()
-            val available = bottom - top - column.sumOf { it.measuredHeight }
-            val gap = if (column.size > 1) available.toFloat() / (column.size - 1) else 0f
-            var y = top.toFloat()
+            val height = column.sumOf { it.measuredHeight } + GAP_DP * density * (column.size - 1)
+            var y = anchorY - height / 2f
             for (child in column) {
-                val rowTop = ceil(y).toInt()
-                tops[child] = rowTop
-                widths[child] = min(
-                    widths.getValue(child),
-                    chord(rowTop.toFloat(), rowTop + child.measuredHeight.toFloat()),
-                )
-                y += child.measuredHeight + gap
+                val top = ceil(y).toInt()
+                tops[child] = top
+                widths[child] = chord(top.toFloat(), top + child.measuredHeight.toFloat())
+                y += child.measuredHeight + GAP_DP * density
             }
         }
-        return fits(column)
-    }
-
-    private fun fits(column: List<View>): Boolean {
-        // Decorative rows give way first; mandatory content can use tighter, nonnegative gaps.
-        val minimumGap = if (column.any { it in optional }) GAP_DP * density else 0f
         return column.withIndex().all { (index, child) ->
             val top = tops.getValue(child)
             val width = chord(top.toFloat(), top + child.measuredHeight.toFloat())
@@ -120,7 +93,7 @@ internal open class RoundColumnLayout(
                 tops.getValue(column[index - 1]) + column[index - 1].measuredHeight
             }
             child.measuredWidth > 0 && child.measuredHeight > 0 && child.measuredWidth <= width &&
-                (index == 0 || top - previousBottom >= minimumGap) &&
+                (index == 0 || top - previousBottom >= GAP_DP * density) &&
                 textFits(child)
         }
     }
@@ -164,11 +137,6 @@ internal open class RoundColumnLayout(
 
     private companion object {
         const val TEXT_ROUNDING_PX = 0.5f
-        const val TOP_DP = 32f
-        const val MAX_TOP_DP = 96f
-        const val STEP_DP = 4f
-        const val BOTTOM_DP = 16f
-        const val BODY_WIDTH_DP = 320f
         const val SHIFT_DP = 4f
         const val GAP_DP = 12f
         const val ROUNDS = 8

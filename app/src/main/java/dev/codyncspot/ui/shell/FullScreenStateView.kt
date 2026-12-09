@@ -264,8 +264,8 @@ internal class FullScreenStateView(
     private companion object {
         const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
         const val TITLE_SP = 28f
-        const val CODE_SP = 72f
-        const val BODY_SP = 20f
+        const val CODE_SP = 80f
+        const val BODY_SP = 22f
         const val BUTTON_SP = 22f
         const val TITLE_LINES = 3
         const val MESSAGE_LINES = 4

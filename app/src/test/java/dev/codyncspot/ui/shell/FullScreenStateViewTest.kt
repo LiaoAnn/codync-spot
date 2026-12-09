@@ -174,26 +174,25 @@ class FullScreenStateViewTest {
         }
     }
 
-    @Test fun approvalUsesTheHeightOfTheCircleInsteadOfLeavingABottomVoid() {
+    @Test fun approvalIsOneCompactCentredGroupWithLargerCodeAndHelp() {
         val v = pairingView(PairingState.AwaitingApproval("我的電腦", "482913")).laidOut()
         val buttons = v.primary.parent as View
-        assertTrue("button bottom ${buttons.bottom}", buttons.bottom >= 444)
-        assertTrue("title top ${v.title.top}", v.title.top <= 64)
+        assertEquals(240f, (v.title.top + buttons.bottom) / 2f, 1f)
         val gaps = listOf(
             v.code.top - v.title.bottom,
             v.message.top - v.code.bottom,
             buttons.top - v.message.bottom,
         )
-        assertTrue("gaps $gaps", gaps.max() - gaps.min() <= 2)
+        assertTrue("compact gaps $gaps", gaps.all { it in 11..13 })
+        assertTrue("larger code", v.code.textSize >= 80f)
+        assertTrue("larger help", v.message.textSize >= 22f)
     }
 
-    @Test fun forgetActionsReachTheLowerArc() {
+    @Test fun forgetActionsStayWithTheCentredConfirmation() {
         val v = view(ShellScreen.Forget(SpotFixtures.mine)).laidOut()
-        val box = Rect()
-        v.primary.getDrawingRect(box)
-        v.offsetDescendantRectToMyCoords(v.primary, box)
-        assertTrue("button bottom ${box.bottom}", box.bottom >= 416)
-        assertTrue("title top ${v.title.top}", v.title.top <= 64)
+        val buttons = v.primary.parent as View
+        assertEquals(240f, (v.title.top + buttons.bottom) / 2f, 1f)
+        assertTrue("action follows help", buttons.top - v.message.bottom in 11..13)
     }
 
     @Test fun waitingForALinkDoesNotAnimateForever() {
@@ -242,11 +241,12 @@ class FullScreenStateViewTest {
             .filter { it.visibility == View.VISIBLE && !v.isDropped(it) }
         assertTrue("$what: required rows exist", rows.size >= 2)
         assertEquals("$what: title is first", v.title, rows.first())
+        assertEquals("$what: centred group", 240f, (rows.first().top + rows.last().bottom) / 2f, 1f)
         for ((above, below) in rows.zipWithNext()) {
             assertTrue("$what: overlapping rows", below.top >= above.bottom + 11)
         }
         val gaps = rows.zipWithNext().map { (above, below) -> below.top - above.bottom }
-        assertTrue("$what: uneven gaps $gaps", gaps.max() - gaps.min() <= 2)
+        assertTrue("$what: compact gaps $gaps", gaps.all { it in 11..13 })
         for (text in visibleTexts(v)) {
             assertTrue("$what: nonempty text box", text.width > 0 && text.height > 0)
             val shortenedName = text === v.title && text.contentDescription != null
