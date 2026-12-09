@@ -5,6 +5,9 @@ Amazon Echo Spot** (round 480×480 screen). It pairs with the owner's codync-hos
 does, and only **shows** things: the bot list and each bot's status. The UI is our own (bot list, one
 bot full screen, settings). The official Codync app is reference only.
 
+**Today the app is a skeleton** (one "Hello, Spot" screen). The bot list, the bot view and settings
+are planned: each comes as a GitHub issue (section 7).
+
 Read this whole file before you start. Skills in `.agents/skills/` have step-by-step guides:
 `round-screen-ui` (any screen or UI change), `codync-protocol` (talking to a codync-host),
 `android-debugging` (vendored from upstream, see its `SOURCE.md`), `spot-device` (the owner's real-Spot work).
@@ -50,11 +53,26 @@ same paths inside the sandbox with `worktree_exec`, e.g. `["./dev/test"]`, or `j
 | Lint (detekt + ktlint rules + Android lint) | `./dev/lint` |
 | Auto-fix formatting | `./dev/format` |
 | **Everything before a commit** | `./dev/check` (lint + tests + build) |
-| Test Codync host | `./dev/testhost status / start / stop / restart / fake-bot / pair / approve <code> / token / logs` |
-| Start / stop-but-keep / remove this worktree's containers | `./dev/up` / `./dev/settle` / `./dev/down` (pool: `wt-up` / `wt-settle` / `wt-down`; t3 runs up and settle itself) |
+| Test Codync host | `./dev/testhost status / start / stop / restart / fake-bot / pair / approve <code> / token / logs` (`up` / `down`: own machine only) |
+| Start / stop-but-keep / remove this worktree's containers | `./dev/up` / `./dev/settle` / `./dev/down` (pool: they call `wt-up` / `wt-settle` / `wt-down` with this worktree's path; t3 runs up and settle itself) |
 | Shell or one command in the container | `./dev/shell` / `./dev/shell '<cmd>'`; any Gradle task: `./dev/gradle <task>` |
 | Check a machine of your own can run all this | `./dev/doctor` |
 | **Owner only** (real Spot, machine on the tailnet) | `./dev/install-spot`, `./dev/screenshot`, `./dev/adb` |
+
+**How long things take** (shared dev VM): warm `./dev/check` 15–20 s, `./dev/round-shots` ~20 s;
+the first `./dev/test` or `./dev/check` in a fresh worktree 2–4 min; the first build on a dev VM
+whose caches are empty up to ~13 min. On the pool, run anything that may take over 2 minutes as a
+background job: in a t3 thread `wt-bg "$PWD" check --heavy -- ./dev/check`, then
+`wt-wait "$PWD" check` (run from your worktree; `--heavy` waits for the dev VM's heavy lock); a
+Codync bot uses `job_start` with `["./dev/check"]`, then `job_wait`.
+
+**Screenshots**: `./dev/test` and `./dev/check` also rewrite `screenshots/round/`; `./dev/round-shots`
+runs only the screenshot tests, from a clean folder, and lists the PNGs (paths relative to the
+worktree root). The folder is gitignored: attach or describe the images in the PR, don't commit them.
+
+**The test host**: `status` waits up to 2 minutes for it. `fake-bot` prints the new bot as JSON; each
+call adds one more bot. Every start (`restart`, `start` after `stop`, a new or settled-and-resumed
+sandbox) is a new, empty host: no bots, no paired clients.
 
 The toolchain is ready in every sandbox: JDK 21, Android SDK 37 and build-tools in the image; Gradle,
 its dependencies and Robolectric's Android jars in the shared Gradle cache. Nothing to set up.
