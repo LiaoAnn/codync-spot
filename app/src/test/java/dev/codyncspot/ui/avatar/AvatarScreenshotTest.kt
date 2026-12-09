@@ -2,8 +2,6 @@ package dev.codyncspot.ui.avatar
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.Paint
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -75,16 +73,23 @@ class AvatarScreenshotTest {
         assertEquals(bot.name, characterLabel(bot).text.toString())
     }
 
-    private fun single(name: String, title: String, status: BotStatus, millis: Long = 400): Bitmap {
+    private fun single(
+        name: String,
+        title: String,
+        status: BotStatus,
+        millis: Long = 400,
+        dot: BotDot? = null,
+    ): Bitmap {
+        val bot = base.copy(status = status, dot = dot)
         val root = frame("").apply { tag = title }
-        root.put(avatar(base.copy(status = status), millis), 120, 100, 240)
-        root.put(
-            characterLabel(base.copy(status = status)),
-            100,
-            365,
-            280,
-            55,
-        )
+        root.put(avatar(bot, millis), 120, 100, 240)
+        val label = characterLabel(bot)
+        root.put(label, 100, 365, 280, 55)
+        if (dot != null) {
+            // The dot comes from the model (BotSummary.dot); the view never derives it from status.
+            val textLeft = 240 - label.paint.measureText(bot.name) / 2
+            root.put(BotDotView(context, 24).apply { bind(bot.dot) }, (textLeft - 36).toInt(), 380, 24)
+        }
         return BitmapFactory.decodeFile(RoundShot.capture(root, name).path)
     }
 
@@ -95,12 +100,22 @@ class AvatarScreenshotTest {
         val blink = single("avatar-working-blink", "正在工作 · 眨眼", BotStatus.WORKING, 4750)
         val needs0 = single("avatar-needs-you-t0", "需要你 · 0.4 秒", BotStatus.NEEDS_YOU)
         val needs1 = single("avatar-needs-you-t1", "需要你 · 1.0 秒", BotStatus.NEEDS_YOU, 1000)
-        val failed = single("avatar-failed", "失敗 · 臉維持閒置", BotStatus.FAILED)
+        val failed = single("avatar-failed", "失敗 · 臉維持閒置、靠點點", BotStatus.FAILED, dot = BotDot.FAILED)
         assertTrue(difference(working0, working1) > 500)
         assertTrue(difference(working1, blink) > 500)
         assertTrue(difference(needs0, needs1) > 500)
-        // Compare only the character, excluding different titles/status text.
+        // Compare only the character box; the name and any model dot sit below it.
         assertEquals(0, difference(idle, failed))
+        // Official failed face stays idle; failure is carried by the model-supplied dot only.
+        val coral = context.getColor(R.color.spot_dot_failed)
+        assertTrue(count(failed, coral) > 100)
+        assertEquals(0, count(idle, coral))
+    }
+
+    private fun count(bitmap: Bitmap, color: Int): Int {
+        var found = 0
+        for (y in 0 until bitmap.height) for (x in 0 until bitmap.width) if (bitmap.getPixel(x, y) == color) found++
+        return found
     }
 
     private fun difference(a: Bitmap, b: Bitmap): Int {
@@ -147,16 +162,18 @@ class AvatarScreenshotTest {
         listOf(BotStatus.IDLE, BotStatus.WORKING, BotStatus.NEEDS_YOU, BotStatus.FAILED).forEachIndexed { i, status ->
             val x = 100 + i % 2 * 180
             val y = 100 + i / 2 * 170
-            root.put(avatar(base.copy(status = status)), x, y, 100)
-            root.put(
-                characterLabel(base.copy(status = status)),
-                x - 30,
-                y + 105,
-                160,
-                40,
-            )
+            // Failed keeps the idle face (official); the model-supplied failed dot carries it.
+            val bot = base.copy(status = status, dot = if (status == BotStatus.FAILED) BotDot.FAILED else null)
+            root.put(avatar(bot), x, y, 100)
+            val label = characterLabel(bot)
+            root.put(label, x - 30, y + 105, 160, 40)
+            if (bot.dot != null) {
+                val textLeft = x + 50 - label.paint.measureText(bot.name) / 2
+                root.put(BotDotView(context).apply { bind(bot.dot) }, (textLeft - 26).toInt(), y + 117, 16)
+            }
         }
-        RoundShot.capture(root, "avatar-small-all-states")
+        val shot = BitmapFactory.decodeFile(RoundShot.capture(root, "avatar-small-all-states").path)
+        assertTrue(count(shot, context.getColor(R.color.spot_dot_failed)) > 40)
     }
 
     @Test fun dots() {
@@ -224,32 +241,5 @@ class AvatarScreenshotTest {
             )
         }
         RoundShot.capture(root, "avatar-labels-font-1.3")
-    }
-
-    @Test fun crossEyesReviewCandidateOnly() {
-        val root = frame("比較候選 · 交叉眼")
-        root.put(avatar(base.copy(status = BotStatus.FAILED)), 120, 100, 240)
-        root.put(
-            object : View(context) {
-                private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-                override fun onDraw(canvas: Canvas) {
-                    for (column in listOf(3, 6)) {
-                        val x = (column + .5f) * 240 / 9
-                        val y = 4f * 240 / 9
-                        paint.color = context.getColor(R.color.spot_background)
-                        canvas.drawRect(x - 15, y - 22, x + 15, y + 22, paint)
-                        paint.color = context.getColor(R.color.spot_text)
-                        paint.strokeWidth = 5f
-                        canvas.drawLine(x - 9, y - 13, x + 9, y + 13, paint)
-                        canvas.drawLine(x + 9, y - 13, x - 9, y + 13, paint)
-                    }
-                }
-            },
-            120,
-            100,
-            240,
-        )
-        root.put(characterLabel(base), 60, 365, 360, 50)
-        RoundShot.capture(root, "avatar-failed-x-eyes")
     }
 }
