@@ -1,4 +1,5 @@
-"""Throwaway Codync test host of this worktree (compose service `testhost`). Never a real host.
+"""Throwaway Codync test host of this worktree (compose services `testhost` and `testhost2`, one
+host each, independent). Never a real host.
 
 Runs in a pinned public Python image with this folder mounted read-only, so the sandbox needs no
 image build for it. At start it downloads codync-host v2.58.3 and upstream fake_agent.py (sha256
@@ -18,6 +19,7 @@ Docker in reach). The admin API is reachable only inside this worktree's compose
   POST /fake-bot        create a bot running upstream fake_agent.py
   GET  /logs            the last 200 lines of the host's log
 """
+import contextlib
 import hashlib
 import json
 import os
@@ -26,7 +28,9 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -53,23 +57,40 @@ CLOUD = os.environ.get("CODYNC_TESTHOST_CLOUD", "off")
 NO_CLOUD = {"CODYNC_CLOUD_URL": "http://127.0.0.1:9", "CODYNC_RELAY_URL": "http://127.0.0.1:9"}
 
 
+def sha256_of(path):
+    """The file's sha256, or None when it doesn't exist (the other test host may be replacing it)."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+    except FileNotFoundError:
+        return None
+
+
 def fetch(url, sha256):
-    """A cached download whose sha256 is checked every time (the cache volume is writable)."""
+    """A cached download whose sha256 is checked every time (the cache volume is writable). Both test
+    hosts share the cache and may download at the same time: each writes its own temp file, checks it,
+    and renames it into place atomically, so a reader only ever sees a whole, checked file."""
     path = os.path.join(CACHE, f"{sha256}-{os.path.basename(url)}")
-    for attempt in range(2):
-        if os.path.exists(path):
-            with open(path, "rb") as f:
-                if hashlib.sha256(f.read()).hexdigest() == sha256:
-                    return path
-            os.remove(path)
-        if attempt:
-            break
-        print(f"[testhost] downloading {url}", flush=True)
-        tmp = path + ".part"
-        with urllib.request.urlopen(url, timeout=120) as r, open(tmp, "wb") as f:
+    if sha256_of(path) == sha256:
+        return path
+    # Temp files of downloads that were killed (container stopped mid-download) older than an hour.
+    for name in os.listdir(CACHE):
+        part = os.path.join(CACHE, name)
+        if name.endswith(".part") and time.time() - os.path.getmtime(part) > 3600:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(part)
+    print(f"[testhost] downloading {url}", flush=True)
+    fd, tmp = tempfile.mkstemp(dir=CACHE, suffix=".part")
+    try:
+        with os.fdopen(fd, "wb") as f, urllib.request.urlopen(url, timeout=120) as r:
             shutil.copyfileobj(r, f)
+        if sha256_of(tmp) != sha256:
+            raise SystemExit(f"[testhost] sha256 mismatch for {url}")
         os.replace(tmp, path)
-    raise SystemExit(f"[testhost] sha256 mismatch for {url}")
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(tmp)
+    return path
 
 
 def install():
