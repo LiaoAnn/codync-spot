@@ -7,4 +7,5 @@ local.properties
 captures/
 screenshots/*.png
 !screenshots/hello.png
+screenshots/round/
 .DS_Store

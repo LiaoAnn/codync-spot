@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# ./dev/round-shots — render every screen as the Spot shows it: 480x480 px, outside the circle of
+# radius 240 (no inset) black. Writes screenshots/round/<name>.png in this worktree; open and look.
+# JVM only (Robolectric): no emulator, no Spot. Tests: app/src/test/.../RoundScreenshotTest.kt.
+source "$(dirname "$0")/_common.sh"
+in_container "$@"
+rm -rf "$ROOT/screenshots/round"
+"$ROOT/gradlew" -p "$ROOT" --console=plain :app:testDebugUnitTest --tests 'dev.codyncspot.RoundScreenshotTest' --rerun "$@"
+echo "[dev] round screenshots (paths relative to the worktree root):"
+(cd "$ROOT" && ls -1 screenshots/round/*.png)

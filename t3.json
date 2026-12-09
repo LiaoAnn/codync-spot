@@ -2,12 +2,53 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "defaultThreadEnvMode": "worktree",
   "scripts": [
-    { "name": "up", "command": "./dev/up", "icon": "configure", "runOnWorktreeCreate": true, "async": false },
-    { "name": "build", "command": "./dev/gradle :app:assembleDebug", "icon": "build" },
-    { "name": "test", "command": "./dev/gradle :app:testDebugUnitTest", "icon": "test" },
-    { "name": "lint", "command": "./dev/check", "icon": "lint" },
-    { "name": "format", "command": "./dev/format", "icon": "lint" },
-    { "name": "install-spot", "command": "./dev/install-spot", "icon": "play" },
-    { "name": "down", "command": "./dev/down", "icon": "configure" }
+    {
+      "name": "up",
+      "command": "./dev/up",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": false
+    },
+    {
+      "name": "settle",
+      "command": "./dev/settle",
+      "icon": "configure",
+      "runOnSettle": true
+    },
+    {
+      "name": "build",
+      "command": "./dev/gradle :app:assembleDebug",
+      "icon": "build"
+    },
+    {
+      "name": "test",
+      "command": "./dev/gradle :app:testDebugUnitTest",
+      "icon": "test"
+    },
+    {
+      "name": "round-shots",
+      "command": "./dev/round-shots",
+      "icon": "test"
+    },
+    {
+      "name": "lint",
+      "command": "./dev/check",
+      "icon": "lint"
+    },
+    {
+      "name": "format",
+      "command": "./dev/format",
+      "icon": "lint"
+    },
+    {
+      "name": "install-spot",
+      "command": "./dev/install-spot",
+      "icon": "play"
+    },
+    {
+      "name": "down",
+      "command": "./dev/down",
+      "icon": "configure"
+    }
   ]
 }

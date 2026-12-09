@@ -2,10 +2,13 @@
 [versions]
 agp = "9.4.1"      # AGP 9 has built-in Kotlin support (no kotlin-android plugin needed)
 junit = "4.13.2"
+# Test only: renders the app's views on the JVM for the 480x480 round screenshots (./dev/round-shots).
+robolectric = "4.18.1"
 detekt = "1.23.8"   # same as upstream Codync
 
 [libraries]
 junit = { module = "junit:junit", version.ref = "junit" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 
 detekt-formatting = { module = "io.gitlab.arturbosch.detekt:detekt-formatting", version.ref = "detekt" }
 

@@ -1,0 +1,35 @@
+# Added on top of compose.yaml by ./dev/* on a machine of your own (WSL or a Linux VM), never on the
+# homelab's shared dev pool (its wt-up refuses host networking and these shared volumes).
+services:
+  dev:
+    build:
+      network: host            # Docker's bridge network on WSL drops big downloads (Gradle/Maven)
+    # Tag = hash of the Dockerfile (set by ./dev/up), so worktrees with different Dockerfiles don't fight.
+    image: codync-spot-dev:${CODYNC_SPOT_IMAGE_TAG:-local}
+    # Host network: reliable big downloads on WSL, and the host's Tailscale reaches the Spot.
+    network_mode: host
+    environment:
+      CODYNC_TESTHOST_URL: http://127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}
+      CODYNC_TESTHOST_ADMIN: http://127.0.0.1:${CODYNC_SPOT_TESTHOST_ADMIN_PORT:-19223}
+    labels:
+      # Lets agents find this container (devcontainer-exec skill).
+      devcontainer.local_folder: ${CODYNC_SPOT_ROOT:-}
+    volumes:
+      - adbkeys:/home/dev/.android # adb key already allowed on the Spot
+      - locks:/locks               # Spot lock shared by all worktrees
+
+  testhost:
+    profiles: [testhost]       # opt-in here: ./dev/testhost up
+    # Own ports per worktree, only on localhost (the dev container uses host networking).
+    ports:
+      - "127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}:19222"
+      - "127.0.0.1:${CODYNC_SPOT_TESTHOST_ADMIN_PORT:-19223}:19223"
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.driver.mtu: "1400"   # safe on WSL (eth0 1472) and normal VMs
+
+volumes:
+  adbkeys:  { external: true, name: codync-spot-adbkeys }
+  locks:    { external: true, name: codync-spot-locks }

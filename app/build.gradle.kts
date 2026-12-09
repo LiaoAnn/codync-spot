@@ -35,6 +35,17 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
+    testOptions {
+        unitTests {
+            // Robolectric needs the merged resources (round screenshots, RoundScreenshotTest).
+            isIncludeAndroidResources = true
+            all {
+                it.systemProperty("roundshots.dir", rootProject.file("screenshots/round").absolutePath)
+                it.maxHeapSize = "1g"
+            }
+        }
+    }
+
     lint {
         // targetSdk 30 is on purpose (sideloaded to one device, never Play).
         disable += setOf("ExpiredTargetSdkVersion", "OldTargetApi")
@@ -44,4 +55,5 @@ android {
 
 dependencies {
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
 }

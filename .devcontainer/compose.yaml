@@ -1,5 +1,9 @@
-# Dev environment for codync-spot. Start it with ./dev/up (or "Reopen in Container" in VS Code).
-# Each worktree is its own compose project (./dev/up sets -p), so worktrees never clash.
+# Dev environment for codync-spot: one compose project per worktree, so worktrees never clash.
+#
+# This base file runs anywhere, including the homelab's shared dev pool, whose `wt-up` starts it from
+# devcontainer.json and refuses host networking, custom network options and unlisted shared volumes.
+# On a machine of your own (WSL or a Linux VM), ./dev/* adds compose.local.yaml on top: host
+# networking (the host's Tailscale reaches the Spot), the adb key and the Spot lock.
 name: codync-spot
 
 services:
@@ -7,50 +11,44 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      network: host            # bridge network is unreliable on WSL; harmless elsewhere
       args:
         USER_UID: ${CODYNC_SPOT_UID:-1000}
         USER_GID: ${CODYNC_SPOT_GID:-1000}
-    # Tag = hash of the Dockerfile (set by ./dev/up), so worktrees with different Dockerfiles don't fight.
-    image: codync-spot-dev:${CODYNC_SPOT_IMAGE_TAG:-local}
     init: true
     command: sleep infinity
     working_dir: /workspace
-    # Host network: Docker's bridge network on WSL drops big downloads (Gradle/Maven), and it lets
-    # the container use the host's Tailscale to reach the Spot (WSL or Linux VM).
-    network_mode: host
     environment:
       # One adb server for all worktrees, on 5038 (a host adb, e.g. Windows' with WSL mirrored networking, may hold 5037).
       ANDROID_ADB_SERVER_PORT: "5038"
-      # This worktree's test host (see `testhost` below).
-      CODYNC_TESTHOST_URL: http://127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}
-    labels:
-      # Lets agents find this container (devcontainer-exec skill).
-      devcontainer.local_folder: ${CODYNC_SPOT_ROOT:-}
+      # This worktree's throwaway test host (service `testhost` below), and its admin helper.
+      CODYNC_TESTHOST_URL: http://testhost:19222
+      CODYNC_TESTHOST_ADMIN: http://testhost:19223
     volumes:
       - ..:/workspace
       - gradle:/gradle            # shared Gradle cache (all worktrees)
-      - adbkeys:/home/dev/.android # adb key already allowed on the Spot
-      - locks:/locks               # Spot lock shared by all worktrees
 
-  # Throwaway Codync host v2.58.3 with fake_agent.py. Start with ./dev/testhost up.
+  # Throwaway Codync host v2.58.3 with upstream fake_agent.py. Starts with the sandbox; ./dev/testhost
+  # talks to it. No image build: a pinned public Python image runs testhost/testhost.py, which
+  # downloads the host (sha256 checked). Its data is a tmpfs: recreating the container wipes it.
   testhost:
-    profiles: [testhost]
-    build:
-      context: .
-      dockerfile: testhost.Dockerfile
-      network: host
-    image: codync-spot-testhost:v2.58.3
+    # python:3.12-slim-bookworm (Docker Hub official), digest pinned.
+    image: python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+    command: ["python3", "-u", "/opt/testhost/testhost.py"]
+    init: true
     tmpfs: [/data]
-    # Own port per worktree, only on localhost.
-    ports: ["127.0.0.1:${CODYNC_SPOT_TESTHOST_PORT:-19222}:19222"]
-
-networks:
-  default:
-    driver_opts:
-      com.docker.network.driver.mtu: "1400"   # safe on WSL (eth0 1472) and normal VMs
+    volumes:
+      - ./testhost:/opt/testhost:ro
+      - testhost-cache:/cache     # this worktree's download cache, checked on every start
+    environment:
+      # Same isolation env as upstream's test host (host/tests/common/src/lib.rs).
+      CODYNC_HOME: /data
+      CODYNC_AGENT_CHECKS: "off"
+      CODYNC_VAULT: folder
+      CODYNC_AGENT_SHIMS: "off"
+      # off (default): the test host never registers with the Codync cloud relay. on: it does, like a
+      # normal host (needed only to reach it from a real device through the relay).
+      CODYNC_TESTHOST_CLOUD: ${CODYNC_TESTHOST_CLOUD:-off}
 
 volumes:
-  gradle:   { external: true, name: codync-spot-gradle }
-  adbkeys:  { external: true, name: codync-spot-adbkeys }
-  locks:    { external: true, name: codync-spot-locks }
+  gradle: { external: true, name: codync-spot-gradle }
+  testhost-cache: {}

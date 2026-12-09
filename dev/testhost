@@ -1,20 +1,35 @@
 #!/usr/bin/env bash
-# ./dev/testhost up|down|pair|approve <code>|fake-bot|logs
+# ./dev/testhost status|pair|approve <code>|fake-bot|token|logs   (and up|down on your own machine)
 # This worktree's throwaway codync-host v2.58.3 (NOT the real brain/codync hosts).
-# From the dev container it is reachable at http://testhost:19222 .
+# From the dev container its API is $CODYNC_TESTHOST_URL; the commands below go through its admin
+# helper ($CODYNC_TESTHOST_ADMIN, .devcontainer/testhost/testhost.py).
 source "$(dirname "$0")/_common.sh"
-[ -n "${IN_DEVCONTAINER:-}" ] && { echo "run ./dev/testhost on the host" >&2; exit 1; }
-T=("${COMPOSE[@]}" --profile testhost)
-x() { "${T[@]}" exec -T testhost "$@"; }
-case "${1:-}" in
-  up)       ensure_volumes; "${T[@]}" up -d --build testhost ;;
-  down)     "${T[@]}" rm -sf testhost ;;
-  pair)     x codync-host pair --json ;;
-  approve)  x codync-host access approve "$2" ;;
-  fake-bot) x sh -c 'curl -fsS -X POST -H "Authorization: Bearer $(cat /data/token)" \
-              -H "Content-Type: application/json" http://127.0.0.1:19222/api/createBot \
-              -d "{\"name\":\"Fake\",\"backend\":\"custom\",\"command\":\"python3 -X utf8 -u /opt/fake_agent.py\",\"cwd\":\"/data\"}"'; echo ;;
-  token)    x cat /data/token ;;
-  logs)     "${T[@]}" logs --tail 50 testhost 2>&1 | grep -v "keep the machine awake" ;;
-  *) echo "usage: $0 up|down|pair|approve <code>|fake-bot|token|logs" >&2; exit 2 ;;
+cmd="${1:-}"
+if [ "$MODE" = local ] && { [ "$cmd" = up ] || [ "$cmd" = down ]; }; then
+  T=("${COMPOSE[@]}" --profile testhost)
+  case "$cmd" in
+    up)   ensure_volumes; exec "${T[@]}" up -d --build testhost ;;
+    down) exec "${T[@]}" rm -sf testhost ;;
+  esac
+fi
+if [ "$MODE" = pool ] && { [ "$cmd" = up ] || [ "$cmd" = down ]; }; then
+  echo "[dev] shared dev pool: the test host starts and stops with this worktree's sandbox (./dev/up, ./dev/down)." >&2
+  exit 0
+fi
+in_container "$@"
+A="${CODYNC_TESTHOST_ADMIN:?not set: is this the dev container?}"
+c() { curl -fsS --max-time 60 "$@" || { echo "[dev] test host not answering at $A (./dev/testhost status)" >&2; exit 1; }; }
+case "$cmd" in
+  status)
+    for _ in $(seq 60); do
+      if curl -fsS --max-time 5 "$A/health" >/dev/null 2>&1; then echo "test host up at $CODYNC_TESTHOST_URL"; exit 0; fi
+      sleep 2
+    done
+    echo "test host not ready at $CODYNC_TESTHOST_URL" >&2; exit 1 ;;
+  pair)     c -X POST "$A/pair" ;;
+  approve)  c -X POST "$A/approve/${2:?usage: approve <code>}" ;;
+  fake-bot) c -X POST "$A/fake-bot"; echo ;;
+  token)    c "$A/token" ;;
+  logs)     c "$A/logs" ;;
+  *) echo "usage: $0 status|pair|approve <code>|fake-bot|token|logs  (up|down: own machine only)" >&2; exit 2 ;;
 esac

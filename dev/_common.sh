@@ -1,21 +1,32 @@
 # Shared helpers for ./dev/* (sourced, not run).
-# Every ./dev/* script works on the host (WSL or Linux VM) AND inside the dev container:
-# on the host it re-runs itself inside the container with `docker exec`.
+# Every ./dev/* script works in three places:
+#   - inside the dev container (IN_DEVCONTAINER=1): runs the command;
+#   - on the homelab's shared dev pool (the front, codync): no Docker here; `wt-up` starts this
+#     worktree's sandbox and the script re-runs itself in its dev container through `wt-exec`;
+#   - on a machine of your own (WSL or a Linux VM with Docker): re-runs itself in the dev container
+#     with `docker exec`, starting it first (compose.yaml + compose.local.yaml).
 set -euo pipefail
 
 if [ -n "${IN_DEVCONTAINER:-}" ]; then
   ROOT=/workspace
+  MODE=container
 else
   ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-  # One compose project per worktree: folder name + hash of the full path.
-  WT_ID="$(printf %s "$(basename "$ROOT")" | tr -c 'a-zA-Z0-9_-' '-' | tr 'A-Z' 'a-z' | cut -c1-30)-$(printf %s "$ROOT" | sha256sum | cut -c1-8)"
-  export COMPOSE_PROJECT_NAME="$WT_ID"
-  # Per-worktree localhost port for the test host: 20000-29999 from the path hash.
-  export CODYNC_SPOT_TESTHOST_PORT="$((20000 + 0x$(printf %s "$ROOT" | sha256sum | cut -c1-6) % 10000))"
-  export CODYNC_SPOT_ROOT="$ROOT"
-  export CODYNC_SPOT_UID="$(id -u)" CODYNC_SPOT_GID="$(id -g)"
-  export CODYNC_SPOT_IMAGE_TAG="$(cat "$ROOT/.devcontainer/Dockerfile" | sha256sum | cut -c1-12)"
-  COMPOSE=(docker compose -f "$ROOT/.devcontainer/compose.yaml")
+  if command -v wt-exec >/dev/null 2>&1 && ! docker info >/dev/null 2>&1; then
+    MODE=pool
+  else
+    MODE=local
+    # One compose project per worktree: folder name + hash of the full path.
+    WT_ID="$(printf %s "$(basename "$ROOT")" | tr -c 'a-zA-Z0-9_-' '-' | tr 'A-Z' 'a-z' | cut -c1-30)-$(printf %s "$ROOT" | sha256sum | cut -c1-8)"
+    export COMPOSE_PROJECT_NAME="$WT_ID"
+    # Per-worktree localhost ports for the test host: 20000-29999 from the path hash, admin +10000.
+    export CODYNC_SPOT_TESTHOST_PORT="$((20000 + 0x$(printf %s "$ROOT" | sha256sum | cut -c1-6) % 10000))"
+    export CODYNC_SPOT_TESTHOST_ADMIN_PORT="$((CODYNC_SPOT_TESTHOST_PORT + 10000))"
+    export CODYNC_SPOT_ROOT="$ROOT"
+    export CODYNC_SPOT_UID="$(id -u)" CODYNC_SPOT_GID="$(id -g)"
+    export CODYNC_SPOT_IMAGE_TAG="$(cat "$ROOT/.devcontainer/Dockerfile" | sha256sum | cut -c1-12)"
+    COMPOSE=(docker compose -f "$ROOT/.devcontainer/compose.yaml" -f "$ROOT/.devcontainer/compose.local.yaml")
+  fi
 fi
 
 SPOT_SERIAL="${SPOT_SERIAL:-100.126.98.121:5555}"
@@ -31,12 +42,17 @@ ensure_volumes() {
 # Host only: id of this worktree's running dev container ("" if none).
 dev_container() { "${COMPOSE[@]}" ps -q dev 2>/dev/null || true; }
 
-# Call at the top of a script: on the host, re-run this script inside the container.
+# Call at the top of a script: outside the container, re-run this script inside it.
 in_container() {
-  [ -n "${IN_DEVCONTAINER:-}" ] && return 0
+  [ "$MODE" = container ] && return 0
+  local rel="${PWD#"$ROOT"}"; [ "$rel" = "$PWD" ] && rel=""
+  if [ "$MODE" = pool ]; then
+    # wt-exec picks the worktree from T3CODE_WORKTREE_PATH; this script's own worktree, always.
+    T3CODE_WORKTREE_PATH="$ROOT" exec wt-exec sh -c 'cd "$0" && exec "$@"' \
+      "/workspace$rel" "/workspace/dev/$(basename "$0")" "$@"
+  fi
   if [ -z "$(dev_container)" ]; then "$ROOT/dev/up" >&2; fi
   local tty=(); [ -t 0 ] && [ -t 1 ] && tty=(-t)
-  local rel="${PWD#"$ROOT"}"; [ "$rel" = "$PWD" ] && rel=""
   exec docker exec -i "${tty[@]}" -w "/workspace$rel" "$(dev_container)" "/workspace/dev/$(basename "$0")" "$@"
 }
 
@@ -53,6 +69,7 @@ spot_connect() {
   if [ "$state" != "device" ]; then
     echo "[dev] Spot not ready ($SPOT_SERIAL): $state" >&2
     echo "[dev] If 'unauthorized': someone must tap Allow on the Spot screen." >&2
+    mountpoint -q /locks || echo "[dev] This sandbox can't reach the Spot (shared dev pool: no tailnet, by design). The owner installs from a machine on the tailnet." >&2
     return 1
   fi
 }
