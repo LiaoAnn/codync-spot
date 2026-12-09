@@ -1,6 +1,8 @@
 package dev.codyncspot.storage
 
 import android.content.Context
+import dev.codyncspot.data.HostFilterStore
+import dev.codyncspot.model.HostFilter
 import dev.codyncspot.model.HostId
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -24,7 +26,7 @@ class HostFilterStoreTest {
     private val directory get() = File(temporary.root, "ui-preferences")
     private val preference get() = File(directory, "host-filter")
     private val selected = HostFilter.Single(HostId("fake-computer:stable-id"))
-    private fun store() = AndroidHostFilterStore(directory)
+    private fun store(): HostFilterStore = AndroidHostFilterStore(directory)
 
     @Test
     fun firstLaunchDefaultsToAllWithoutWriting() {

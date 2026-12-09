@@ -9,8 +9,8 @@ The app is called **Spot Bot** (upstream's `TRADEMARK.md` doesn't allow "Codync"
 The ids brain deploys by keep the old name for now: applicationId and package `dev.codyncspot`, the repo
 `codync-spot` and the release tags `spot-v<N>`. Changing them needs the homelab (the owner asks Bob).
 
-**Today the app is a skeleton** (one "Hello, Spot" screen). The bot list, the bot view and settings
-are planned: each comes as a GitHub issue (section 7).
+The app shows each paired computer's bot overview and individual bot pages, with direct pairing,
+independent per-host connections, navigation and local credential storage (section 8).
 
 Read this whole file before you start. Skills in `.agents/skills/` have step-by-step guides:
 `round-screen-ui` (any screen or UI change), `codync-protocol` (talking to a codync-host),
@@ -255,3 +255,23 @@ look: is anything important cut by the circle, and is space near the edge wasted
 5. **PR:** open a PR with `Fixes #N`, a change summary, review outcome and verification evidence
    (commands and exit codes, plus round PNGs for UI changes; section 6). Link the issue comments holding
    the plan and implementation plan. Apply section 6's merge gate, then remove the finished worktree.
+
+## 8. Integration and owner pairing
+
+The app now wires the multi-host repository, Keystore credential store, direct connection/pairer and
+formal overview/bot pages through SpotApp and MainActivity. It starts connections only while visible.
+Refresh the host-scoped member lookup before binding each snapshot. Keep #2 immersive and #8 keep-screen-on behavior.
+
+Pairing is owner-only, using the exact one-line command in README's pairing section: run
+`codync-host pair` on each host, pass its unchanged URL-encoded link with the existing `./dev/adb`
+under `flock --close -w 600 /locks/spot.lock` through `./dev/shell`, compare the six digits on Spot, approve
+in the host CLI. No new pairing script, no app network listener, no cloud/account flow.
+The explicit exported entry is `.pairing.PairingActivity`, extra `pairing_link`; do not use intent data.
+Only the owner runs the command; agents never receive a real link or touch Spot. Links are one-time,
+expire in ten minutes, and must stay out of shell history, logs, files, screenshots, issues and chat.
+README uses placeholders and explains both shell quoting layers and release/debug packages.
+
+Pair each host separately (the first version uses two); each connection, roster, reconnect policy and
+forget operation is independent. Re-pairing replaces that host's saved credentials. Check tailnet
+when unreachable; ACL changes must go through the owner to Bob, never change infra in an app issue.
+Use both disposable testhosts for integration E2E, never any owner's host.

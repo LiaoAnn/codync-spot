@@ -1,23 +1,13 @@
 package dev.codyncspot.storage
 
 import android.content.Context
+import dev.codyncspot.data.HostFilterStore
+import dev.codyncspot.model.HostFilter
 import dev.codyncspot.model.HostId
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.file.Files
-
-// Temporary local copies of #48's agreed signatures. Replace with shared imports after #48 merges.
-// https://github.com/LiaoAnn/codync-spot/issues/48#issuecomment-7551574405
-internal sealed interface HostFilter {
-    data object All : HostFilter
-    data class Single(val hostId: HostId) : HostFilter
-}
-
-internal interface HostFilterStore {
-    fun load(): Result<HostFilter>
-    fun save(filter: HostFilter): Result<Unit>
-}
 
 /**
  * Installation-local UI scope, separate from credentials and device identity.
@@ -27,7 +17,7 @@ internal interface HostFilterStore {
  * Callers normalize missing IDs after host initialization and retain offline selections.
  * Failure never deletes saved data or rolls back the caller's current in-memory UI choice.
  */
-internal class AndroidHostFilterStore internal constructor(
+class AndroidHostFilterStore internal constructor(
     directory: File,
     private val readFile: (File) -> ByteArray = { it.readBytes() },
 ) : HostFilterStore {

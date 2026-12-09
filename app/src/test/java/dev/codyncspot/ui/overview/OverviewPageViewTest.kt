@@ -193,25 +193,25 @@ class OverviewPageViewTest {
         }
     }
 
-    @Test fun cellsFollowPageOrderAndCountArrangement() {
-        fun centres(n: Int): List<Pair<Float, Float>> {
-            val view = newPage().apply { bind(pageOf(SpotFixtures.mineBots.take(n))) }.layoutRound()
-            assertEquals(SpotFixtures.mineBots.take(n), view.cells.map { it.avatar().bound.last() })
-            return view.cells.map { it.rectIn(view).let { r -> r.centerX() to r.centerY() } }
+    @Test fun cellsFillTheSameFourSlotsInOrderRegardlessOfBotCount() {
+        for (scale in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val full = newPage().apply { bind(pageOf(SpotFixtures.mineBots.take(4))) }.layoutRound()
+            val expected = full.cells.map { it.rectIn(full) to it.avatarView.rectIn(full) }
+            for (count in 1..4) {
+                val view = newPage().apply { bind(pageOf(SpotFixtures.mineBots.take(count))) }.layoutRound()
+                assertEquals(count, view.cells.size)
+                assertEquals(SpotFixtures.mineBots.take(count), view.cells.map { it.avatar().bound.last() })
+                view.cells.forEachIndexed { index, cell ->
+                    assertEquals("cell $index of $count at $scale", expected[index].first, cell.rectIn(view))
+                    assertEquals(
+                        "avatar $index of $count at $scale",
+                        expected[index].second,
+                        cell.avatarView.rectIn(view),
+                    )
+                }
+            }
         }
-        assertEquals(240f, centres(1).single().first, 1f)
-        val two = centres(2)
-        assertEquals(two[0].second, two[1].second, 0.5f)
-        assertEquals(480f, two[0].first + two[1].first, 1f)
-        val three = centres(3)
-        assertEquals(three[0].second, three[1].second, 0.5f)
-        assertTrue(three[2].second > three[0].second)
-        assertEquals(240f, three[2].first, 1f)
-        val four = centres(4)
-        assertTrue(four[0].first < four[1].first && four[2].first < four[3].first)
-        assertEquals(four[0].second, four[1].second, 0.5f)
-        assertTrue(four[2].second > four[0].second)
-        assertEquals(four[0].first, four[2].first, 0.5f)
     }
 
     @Test fun tappingACellReportsItsWholeBotKey() {
@@ -363,6 +363,33 @@ class OverviewPageViewTest {
         assertTrue(name.layout.getEllipsisCount(0) > 0)
     }
 
+    @Test fun longHostNamesEllipsizeWithoutLosingTheIconOrPageAtBothFontsAndShifts() {
+        val shifts = listOf(-4, 0, 4).flatMap { dx -> listOf(-4, 0, 4).map { dy -> dx to dy } }
+        for (scale in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val view = newPage().apply { bind(SpotFixtures.oddities.overviewPages().first()) }
+            shifts.forEach { (dx, dy) ->
+                view.setRoundViewport(240f - dx, 240f - dy, 240f, 450f - dy)
+                view.layoutRound()
+                assertEquals(android.text.TextUtils.TruncateAt.END, view.headerName.ellipsize)
+                assertEquals(1, view.headerName.lineCount)
+                assertTrue(view.headerName.layout.getEllipsisCount(0) > 0)
+                val visibleEnd = view.headerName.layout.getEllipsisStart(0)
+                val visibleText = view.headerName.text.take(visibleEnd).toString() + "…"
+                val slack = view.headerName.width - view.headerName.paint.measureText(visibleText)
+                assertTrue("unused name width $slack at $scale", slack in -1f..2f)
+                assertEquals(0, view.headerPage.layout.getEllipsisCount(0))
+                assertTrue(view.headerIcon.width > 0)
+                val icon = view.headerIcon.rectIn(view)
+                val name = view.headerName.rectIn(view)
+                val page = view.headerPage.rectIn(view)
+                assertTrue(icon.right <= name.left && name.right <= page.left)
+                assertEquals(480f, icon.left + page.right, 2f)
+                listOf(icon, name, page).forEach { assertTrue(it.inCircle(240f - dx, 240f - dy)) }
+            }
+        }
+    }
+
     private fun touch(
         view: View,
         action: Int,
@@ -504,13 +531,23 @@ class OverviewPageViewTest {
         view.layoutRound()
         view.cells.forEach { cell ->
             assertTrue(tag, cell.avatar().size >= 100)
+            val contents = listOf(cell.avatarView, cell.name) +
+                if (cell.dotView.visibility == View.VISIBLE) listOf(cell.dotView) else emptyList()
+            contents.forEach { child ->
+                val screen = child.rectIn(view).apply { offset(dx.toFloat(), dy.toFloat()) }
+                assertFalse("$tag arrow left $screen", RectF.intersects(screen, RectF(0f, 213f, 36f, 267f)))
+                assertFalse("$tag arrow right $screen", RectF.intersects(screen, RectF(444f, 213f, 480f, 267f)))
+            }
             assertTrue(tag, cell.avatar().rectIn(view).inCircle(cx, cy))
             assertTrue("$tag name ${cell.name.text}", cell.name.rectIn(view).inCircle(cx, cy))
             assertTrue("$tag ${cell.rectIn(view)}", cell.rectIn(view).bottom <= bottom)
         }
-        listOf(view.headerIcon, view.headerName, view.headerPage).forEach {
-            assertTrue(tag, it.rectIn(view).inCircle(cx, cy))
-        }
+        val headerContents = listOf(view.headerIcon, view.headerName, view.headerPage)
+        headerContents.forEach { assertTrue(tag, it.rectIn(view).inCircle(cx, cy)) }
+        val headerBottom = headerContents.maxOf { it.rectIn(view).bottom }
+        val firstAvatarTop = view.cells.minOf { it.avatarView.rectIn(view).top }
+        val minimumGap = if (context.resources.configuration.fontScale >= 1.3f) 39f else 11f
+        assertTrue("$tag header gap ${firstAvatarTop - headerBottom}", firstAvatarTop - headerBottom >= minimumGap)
         assertEquals(0f, view.translationX)
         assertEquals(0f, view.translationY)
     }

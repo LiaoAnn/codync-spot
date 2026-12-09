@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import dev.codyncspot.R
+import kotlin.math.ceil
 import kotlin.math.hypot
 
 /**
@@ -117,7 +118,11 @@ internal class HostHeaderView(
     ) {
         val nameRoom = (rowHalf * 2 - icon.measuredWidth - GAP - page.measuredWidth).toInt().coerceAtLeast(0)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        name.measure(MeasureSpec.makeMeasureSpec(nameRoom, MeasureSpec.AT_MOST), free)
+        // Native ellipsis leaves the unused tail of the available width blank. Fit that width to the
+        // displayed prefix plus ellipsis so the page number follows the text, while keeping the full source.
+        val visible = TextUtils.ellipsize(name.text, name.paint, nameRoom.toFloat(), TextUtils.TruncateAt.END)
+        val textWidth = ceil(name.paint.measureText(visible.toString())).toInt().coerceAtMost(nameRoom)
+        name.measure(MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.AT_MOST), free)
         setMeasuredDimension(
             MeasureSpec.getSize(widthMeasureSpec),
             MeasureSpec.getSize(heightMeasureSpec),
