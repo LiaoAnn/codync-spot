@@ -44,6 +44,9 @@ class BotPageView(
     internal val dot: BotDotIndicator = dotFactory.create(context)
     internal val statusLabel: StatusLabel = statusLabelFactory.create(context)
     internal val nameView = text(NAME_SP, R.color.spot_text, maxLines = 2)
+
+    /** Header exported to the pager; its layout and binding stay owned by this page. */
+    val fixedChrome: View get() = header
     internal val header = BotHostHeaderView(context)
     internal val hostView: TextView get() = header.name
     internal val noteView = text(BODY_SP, R.color.spot_text, maxLines = 2)
@@ -255,6 +258,7 @@ class BotPageView(
         r: Int,
         b: Int,
     ) {
+        placed[header]?.let { header.layout(it.left, it.top, it.right, it.bottom) }
         for (index in 0 until childCount) {
             val child = getChildAt(index)
             val rect = placed[child]

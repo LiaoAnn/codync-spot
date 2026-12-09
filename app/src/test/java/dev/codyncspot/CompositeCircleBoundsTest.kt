@@ -60,11 +60,15 @@ class CompositeCircleBoundsTest {
                     }
                     for (bot in state.botsInOrder()) {
                         screen.openBot(bot.key)
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                            .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
                         assertEquals("$name ${bot.key.botId} shown", ShellRoute.Bot(bot.key), screen.route)
                         assertEquals(state.indexOfBot(bot.key), settledIndex(screen, botMode = true))
                         offsets("bot/$name/${bot.key.botId}/$scale", screen)
                     }
                     assertTrue(screen.handleBack() || state.botsInOrder().isEmpty())
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                        .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
                     val overview = screen.overviewPager.let { it.pageAt(it.currentIndex) as ShellOverviewPage }
                     overview.onHostLongPressed(state.hosts.first().host.id) // The app's 3 s hold, without waiting.
                     assertTrue("$name forget confirmation shown", screen.overlay.screen is ShellScreen.Forget)
@@ -130,7 +134,8 @@ class CompositeCircleBoundsTest {
             skip = { view ->
                 // A swipe transition's neighbours sit outside the viewport once the pager has settled.
                 val pager = view.parent as? SwipePager
-                val adjacent = pager != null && view !== pager.pageAt(pager.currentIndex)?.view
+                val currentPage = pager?.pageAt(pager.currentIndex)
+                val adjacent = pager != null && view !== currentPage?.view && view !== currentPage?.fixedChrome
                 // An opaque full screen deliberately hides the pages and the indicator beneath it.
                 val hidden = covered &&
                     (view === screen.overviewPager || view === screen.botPager || view === screen.indicator)
