@@ -160,13 +160,21 @@ amonet 只支援 **Fire OS 5.5.6.9 / 5.5.5.2 / 5.5.3.4**，其他版本會被拒
    - 從 Spot `ping brain` 會解析成 `*.ts.net` 並且有回應。
    - 第二台的 tailnet 名稱會自動變成 `echo-spot-1` 之類，要記下它的 100.x IP。
 
-## 9. 螢幕常亮（修正冷開機時 Wi-Fi 不會連線的問題）
+## 9. 螢幕常亮，永不變暗（也修正冷開機時 Wi-Fi 不會連線的問題）
+
+Spot 一直插著電，當顯示器用，所以螢幕永遠亮著、不變暗、不進螢幕保護程式：
 
 ```
-adb shell settings put global stay_on_while_plugged_in 1
+adb shell svc power stayon true                                   # stay_on_while_plugged_in=7（AC、USB、無線充電）
+adb shell settings put system screen_off_timeout 2147483647       # 最長；拔掉電源時也不會自己關螢幕
+adb shell settings put secure screensaver_enabled 0               # 螢幕保護程式（原本插座架上會啟動時鐘）
 ```
 - 原因：第一台冷開機時，螢幕在開機約 10 秒後關閉，**螢幕關著時 Wi-Fi 不會連線**，要等螢幕被點亮後 3 秒才連上。Tailscale 也會因為一直沒有網路，2 分鐘後被系統當成閒置 app 停掉。
-- 代價：這款面板已知有殘影問題。要還原，把值設回 `0`。
+- 不需要改的：自動亮度本來就關著（`screen_brightness_mode=0`）；`dim_screen=1` 只在逾時前變暗，逾時到不了；鎖定畫面（滑動解鎖）只在螢幕關掉後才出現。
+- 驗收：不碰 Spot 超過 60 秒後，`adb shell dumpsys power | grep -E "mWakefulness=|mUserActivitySummary"` 是 `Awake` 和 `0x1`（全亮；`0x2` 是變暗、`0x4` 是螢幕保護）。
+- 第一台設定前的原值：`screen_off_timeout=60000`、`stay_on_while_plugged_in=1`、`screensaver_enabled=1`（`screensaver_activate_on_dock=1`，元件 `com.google.android.deskclock/com.android.deskclock.Screensaver`）。
+- 代價：這款面板已知有殘影問題，app 要避免長時間不動的亮色畫面。還原見第 15 節。
+- app 自己也應該在畫面顯示時保持螢幕常亮（`FLAG_KEEP_SCREEN_ON`，issue #8），重置裝置後才不會失效。
 - `dumpsys deviceidle whitelist +com.tailscale.ipn` **重開機後不會保留**，不要依賴這一項。
 
 ## 10. adb over network，只開放給 tailnet（要進 TWRP）
@@ -258,5 +266,5 @@ sync; mount -o ro,remount /system_root'
 
 - 移除 adb over network：進 TWRP，刪掉 `/system_root/system/bin/adb-tailnet.sh` 和 `/system_root/system/etc/init/adb-tailnet.rc`。
 - 取消 Tailscale 開機自動連線：`settings delete secure always_on_vpn_app`。
-- 取消螢幕常亮：`settings put global stay_on_while_plugged_in 0`。
+- 取消螢幕常亮（回到第一台的原值）：`settings put system screen_off_timeout 60000`、`settings put global stay_on_while_plugged_in 1`（插電時仍常亮，Wi-Fi 才會自己連線；`0` 則完全不常亮）、`settings put secure screensaver_enabled 1`。
 - 刷回原廠系統：XDA 4754878 有提供原廠韌體，可以用 TWRP 刷入。TWRP 會擋掉可能破壞解鎖的分割區。

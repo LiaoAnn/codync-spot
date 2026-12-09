@@ -156,8 +156,8 @@ dev VM. The agent runs on the front machine, which has no Docker:
   `dev.codyncspot.dev` ("Codync Spot (dev)") next to it. Never uninstall or replace `dev.codyncspot`, and
   never change the `spot-release` workflow, the GitHub environment `spot-release` or the versionCode
   properties without the owner. Anything merged to main reaches the Spot: merge only what passed section 6.
-- Screen stays on while plugged in (`stay_on_while_plugged_in=1`): with the screen off, Wi-Fi doesn't
-  reconnect after boot. Don't change it. The panel can get burn-in: avoid static bright UI for hours.
+- The screen never turns off or dims: `device/rook/RUNBOOK.md` section 9 (also: with the screen off,
+  Wi-Fi doesn't reconnect after boot). Don't change those settings. The panel can get burn-in: avoid static bright UI for hours.
 - How the Spot was set up from stock, and how to redo it: `device/rook/RUNBOOK.md`. Only the owner runs it.
 - Network: Tailscale device `echo-spot` on the owner's tailnet; its LAN address is blocked for adb on purpose.
 
