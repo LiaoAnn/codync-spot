@@ -81,7 +81,9 @@ jobs:
             --ks-pass env:KS_PASS --key-pass env:KS_PASS --out "codync-spot-$VC.apk" aligned.apk
           rm -f "$RUNNER_TEMP/spot.p12"
           "$BT/apksigner" verify --print-certs "codync-spot-$VC.apk" | tee certs.txt
-          CERT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
+          # build-tools 37 prints "V3.0 Signer: certificate SHA-256 digest: ..." (older ones "Signer #1 ...").
+          CERT=$(sed -n 's/^.*[Ss]igner.*: certificate SHA-256 digest: //p; s/^Signer #1 certificate SHA-256 digest: //p' certs.txt | head -1)
+          [[ $CERT =~ ^[0-9a-f]{64}$ ]] || { echo "no certificate digest in apksigner output"; exit 1; }
           PKG=$("$BT/aapt2" dump packagename "codync-spot-$VC.apk")
           SHA=$(sha256sum "codync-spot-$VC.apk" | cut -d' ' -f1)
           jq -n --arg pkg "$PKG" --argjson vc "$VC" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
