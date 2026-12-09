@@ -37,7 +37,22 @@ no permission answers, no terminal or screen, no bot, thread or settings changes
    API: `./dev/testhost token`). It is NOT in an account, and its Codync cloud relay is off, so the
    pairing link's `urls` point straight at it inside this sandbox. `./dev/testhost restart` (or a new
    container) gives a new, empty host. The fake bot is used only to have a bot whose status changes; don't drive it from the app.
-3. The real Spot is the owner's (`./dev/install-spot`, from a machine on the tailnet); agents stop at
+   **The Bearer token works only from loopback** (codync-host `host/src/api/http.rs`, `authorized()`):
+   from the dev container, `POST /api/hello` with the token is always 401, by design. Check that a test
+   host answers with `GET /health` (open to the network) or `./dev/testhost status`; the app itself
+   uses `/channel`, which needs no token (the handshake authenticates).
+   `./dev/testhost restart` restarts only codync-host, not the admin helper (`testhost.py`): a change
+   to `testhost.py` takes effect only after the sandbox is rebuilt (down, then up).
+   The helper's access log (in `./dev/testhost logs`) names routes only: `/approve/<redacted>`, never the 6 digits.
+3. The connection layer (`dev.codyncspot.connection`, #17) end to end against both test hosts:
+   ```sh
+   ./dev/shell 'CODYNC_SPOT_E2E=1 ./dev/test --tests dev.codyncspot.connection.TestHostE2ETest'
+   # a Codync bot: worktree_exec ["sh","-c","CODYNC_SPOT_E2E=1 ./dev/test --tests dev.codyncspot.connection.TestHostE2ETest"]
+   ```
+   It restarts both test hosts, pairs with each (the check code is approved through the helper, in
+   memory), follows their bots, stops one and checks the other keeps going. Without `CODYNC_SPOT_E2E=1`
+   it is skipped (a skip is not a pass). Unit tests use the in-memory host in `connection/FakeHost.kt`.
+4. The real Spot is the owner's (`./dev/install-spot`, from a machine on the tailnet); agents stop at
    step 2 and say what the owner should check.
 
 The fake agent: one text chunk, one tool call needing permission (Allow/Always/Reject), then a final reply.

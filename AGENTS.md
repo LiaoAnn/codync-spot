@@ -79,7 +79,9 @@ worktree root). The folder is gitignored: attach or describe the images in the P
 
 **The test host**: `status` waits up to 2 minutes for it. `fake-bot` prints the new bot as JSON; each
 call adds one more bot. Every start (`restart`, `start` after `stop`, a new or settled-and-resumed
-sandbox) is a new, empty host: no bots, no paired clients.
+sandbox) is a new, empty host: no bots, no paired clients. Its Bearer token (`token`) works only from the host's own
+loopback: from the dev container `POST /api/hello` with it is always 401 (by design, upstream
+`host/src/api/http.rs`); check health with `GET /health` or `status`.
 There are **two** independent test hosts, for tests with two hosts at once (the app connects to the
 owner's own host and a work host): `./dev/testhost <command>` is the first, `./dev/testhost --host 2
 <command>` the second. Each has its own identity (computerId, keys), bots and pairings; restarting,
