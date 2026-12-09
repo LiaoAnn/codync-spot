@@ -9,3 +9,9 @@ screenshots/*.png
 !screenshots/hello.png
 screenshots/round/
 .DS_Store
+dev/spot.env
+# Signing keys never go in git (the release key lives in the GitHub environment spot-release).
+*.jks
+*.p12
+*.keystore
+!app/debug.keystore

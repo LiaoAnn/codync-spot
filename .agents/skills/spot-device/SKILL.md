@@ -20,7 +20,7 @@ The screenshot is 480×480 but the screen is the circle of radius 240: only the 
 
 ## Other actions (hold the lock)
 ```sh
-./dev/shell 'flock /locks/spot.lock adb -s 100.126.98.121:5555 <command>'
+./dev/shell 'flock /locks/spot.lock adb -s "$SPOT_SERIAL" <command>'   # SPOT_SERIAL: dev/spot.env
 ```
 Read-only things without the lock are fine: `./dev/adb logcat -d -t 200`, `./dev/adb shell dumpsys meminfo dev.codyncspot`.
 
