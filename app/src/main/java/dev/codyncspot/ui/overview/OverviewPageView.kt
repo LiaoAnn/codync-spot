@@ -11,14 +11,18 @@ import dev.codyncspot.R
 import dev.codyncspot.data.Clock
 import dev.codyncspot.model.BotKey
 import dev.codyncspot.model.BotSummary
+import dev.codyncspot.model.HostFilter
+import dev.codyncspot.model.HostHealthSummary
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostLink
+import dev.codyncspot.model.OverviewGridPage
 import dev.codyncspot.model.OverviewPage
 import dev.codyncspot.ui.avatar.dotText
 import dev.codyncspot.ui.avatar.statusText
 import dev.codyncspot.ui.common.BotAvatarFactory
 import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.common.StatusLabelFactory
+import dev.codyncspot.ui.hostselector.selectorHealthText
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -48,6 +52,61 @@ class OverviewPageView(
 
     /** The host's name was held for 3 seconds (forget this computer; #22 confirms). */
     var onHostLongPressed: (HostId) -> Unit = {}
+
+    /** Mixed grid: each nonempty slot owns its host; health covers the entire selected range. */
+    fun bind(page: OverviewGridPage, health: HostHealthSummary) {
+        this.page = null
+        mixedPage = page
+        header.cancelPress()
+        header.clearAccessibilityAction()
+        header.selectorMode = true
+        header.setOnClickListener { onHostSelectorRequested(null) }
+        header.name.text = when (val scope = page.scope) {
+            HostFilter.All -> context.getString(R.string.selector_all)
+            is HostFilter.Single -> health.hosts.find { it.host.id == scope.hostId }?.host?.name
+                ?: context.getString(R.string.selector_computer)
+        }
+        val selectedId = (page.scope as? HostFilter.Single)?.hostId
+        header.icon.setDevice(health.hosts.find { it.host.id == selectedId }?.host?.device)
+        header.page.text = ""
+        header.contentDescription = header.name.text
+        messageTitle.visibility = GONE
+        messageBody.visibility = GONE
+        val items = page.slots.filterNotNull()
+        resizeCells(items.size)
+        items.forEachIndexed { i, item ->
+            val line = if (item.isFresh) {
+                null
+            } else {
+                selectorHealthText(context, item.host) + "・" + texts.lastUpdate(item.host.lastSeenMillis)
+            }
+            bindCell(
+                cells[i],
+                item.bot,
+                OverviewPage(item.host, listOf(item.bot), 0, 1),
+                HostNote.Bots(line, !item.isFresh, !item.isFresh),
+            )
+        }
+        val problems = health.hosts.filter { it.link != HostLink.Connected || !it.rosterReady }
+        notice.text = if (problems.isEmpty()) {
+            if (items.isEmpty()) context.getString(R.string.selector_empty) else ""
+        } else {
+            context.getString(R.string.selector_attention, problems.size, selectorHealthText(context, problems.first()))
+        }
+        if (items.isEmpty() && problems.isNotEmpty()) {
+            notice.text = context.getString(R.string.selector_empty) + "\n" + notice.text
+        }
+        notice.visibility = if (notice.text.isEmpty()) GONE else VISIBLE
+        notice.setOnClickListener { onHostSelectorRequested(problems.firstOrNull()?.host?.id) }
+        applyMotion()
+        requestLayout()
+        invalidate()
+    }
+
+    private var mixedPage: OverviewGridPage? = null
+
+    /** Header sends null; health notice focuses the first affected host. No forget action in mixed mode. */
+    var onHostSelectorRequested: (HostId?) -> Unit = {}
 
     private val texts = OverviewTexts(context, clock)
     internal val cells = mutableListOf<OverviewCellView>()
@@ -80,7 +139,7 @@ class OverviewPageView(
     ) = TextView(context).apply {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(size))
         setTextColor(context.getColor(color))
-        gravity = Gravity.CENTER_HORIZONTAL
+        gravity = Gravity.CENTER
         maxLines = lines
         ellipsize = android.text.TextUtils.TruncateAt.END
         includeFontPadding = false
@@ -91,6 +150,12 @@ class OverviewPageView(
     fun bind(page: OverviewPage) {
         // The shell's action belongs to one host: never let it run on another host's page (#18 sets it again).
         if (this.page?.host?.host?.id != page.host.host.id) header.clearAccessibilityAction()
+        mixedPage = null
+        header.selectorMode = false
+        header.setOnClickListener(null)
+        header.isClickable = false
+        notice.setOnClickListener(null)
+        notice.isClickable = false
         this.page = page
         header.cancelPress()
         val ref = page.host.host
@@ -139,6 +204,7 @@ class OverviewPageView(
         page: OverviewPage,
         note: HostNote.Bots,
     ) {
+        cell.stale = note.stale && mixedPage != null
         cell.avatar.bind(bot)
         cell.dot.bind(bot.dot)
         cell.name.text = bot.name
@@ -179,6 +245,15 @@ class OverviewPageView(
     }
 
     private fun applyMotion() {
+        val mixed = mixedPage
+        if (mixed != null) {
+            cells.forEachIndexed { i, cell ->
+                cell.avatar.setAnimating(
+                    active && mixed.slots.filterNotNull()[i].isFresh,
+                )
+            }
+            return
+        }
         val host = page?.host
         val live = active && host != null && host.link == HostLink.Connected && host.rosterReady
         cells.forEach { it.avatar.setAnimating(live) }
@@ -206,7 +281,9 @@ class OverviewPageView(
     fun setHostAccessibilityAction(
         label: CharSequence,
         action: (() -> Unit)?,
-    ) = header.setAccessibilityAction(label, action)
+    ) {
+        if (mixedPage == null) header.setAccessibilityAction(label, action)
+    }
 
     override fun onDetachedFromWindow() {
         header.cancelPress()
@@ -233,13 +310,20 @@ class OverviewPageView(
         header.forceLayout()
         header.measure(exactly(width), exactly(max(MIN_TOUCH, (headerBottom + HEADER_PAD).toInt())))
         noticeTop = headerBottom + HEADER_PAD
+        notice.minimumHeight = if (mixedPage != null) MIN_TOUCH else 0
         var top = noticeTop
         if (notice.visibility != GONE) {
             measureCentred(notice, top, v)
-            top += notice.measuredHeight + HEADER_PAD
+            if (mixedPage == null) top += notice.measuredHeight + HEADER_PAD
         }
         val fontGrowth = ((resources.configuration.fontScale - 1f) / LARGE_FONT_GROWTH).coerceIn(0f, 1f)
         contentTop = top + HEADER_PAD + NORMAL_HEADER_EXTRA + LARGE_FONT_HEADER_EXTRA * fontGrowth
+        if (mixedPage != null) {
+            contentTop = headerBottom + MIN_TOUCH + HEADER_PAD
+            notice.minimumHeight = MIN_TOUCH
+        } else {
+            notice.minimumHeight = 0
+        }
         if (cells.isEmpty()) {
             plan = null
             measureMessage(v)
@@ -296,10 +380,18 @@ class OverviewPageView(
 
     private fun measureCells(v: RoundViewport) {
         val labelHeight = cells.maxOf { it.measureLabel() }
-        val next = OverviewGeometry.plan(v, anchorX, anchorY, cells.size, contentTop, labelHeight.toFloat())
+        val next = OverviewGeometry.plan(
+            v,
+            anchorX,
+            anchorY,
+            if (mixedPage != null) MAX_CELLS else cells.size,
+            contentTop,
+            labelHeight.toFloat(),
+        )
         plan = next
         cells.forEachIndexed { i, cell ->
-            val slot = next.slots[i]
+            val index = mixedPage?.slots?.withIndex()?.filter { it.value != null }?.get(i)?.index ?: i
+            val slot = next.slots[index]
             if (cell.avatarPx != next.avatarPx) cell.avatar.setSizePx(next.avatarPx)
             val cellWidth = (slot.cellHalf * 2).toInt()
             cell.plannedLeft = (slot.centerX - cellWidth / 2f).toInt()

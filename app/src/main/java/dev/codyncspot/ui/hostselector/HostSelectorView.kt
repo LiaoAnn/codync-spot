@@ -1,0 +1,298 @@
+package dev.codyncspot.ui.hostselector
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Color
+import android.os.Bundle
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.TextView
+import dev.codyncspot.R
+import dev.codyncspot.model.HostFilter
+import dev.codyncspot.model.HostId
+import dev.codyncspot.model.HostSelectorState
+import dev.codyncspot.ui.common.HostSelector
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/** Whole-row scrolling keeps partial targets outside the hit/a11y tree. Shell owns burn-in translation. */
+@Suppress("TooManyFunctions") // Shared contract plus View lifecycle and accessibility entry points.
+class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
+    override val view: View get() = this
+    override var onSelected: (HostFilter) -> Unit = {}
+    override var onDismissed: () -> Unit = {}
+    override var onForgetRequested: (HostId) -> Unit = {}
+    internal val rows = mutableListOf<SelectorRow>()
+    private val hint = label(BODY_SP).apply { text = context.getString(R.string.selector_hint) }
+    private var state: HostSelectorState? = null
+    private var pendingFocus = true
+    private var focusAfterLayout = false
+    private var first = 0
+    private var capacity = 3
+    private var rowHeight = 84
+    private var cx = 240f
+    private var cy = 240f
+    private var radius = 240f
+    private var bottom = 450f
+    private var downY = 0f
+    private var scrolling = false
+    private val slop = ViewConfiguration.get(context).scaledTouchSlop
+    private var restoreFocus: View? = null
+
+    init {
+        visibility = GONE
+        isFocusableInTouchMode = true
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        setBackgroundColor(Color.parseColor("#EB080A0E"))
+        addView(hint)
+    }
+
+    private fun label(size: Float) = TextView(context).apply {
+        setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, size)
+        setTextColor(context.getColor(R.color.spot_text))
+        gravity = Gravity.START
+        includeFontPadding = false
+        isSingleLine = true
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun render(state: HostSelectorState) {
+        rows.forEach {
+            it.cancelHold()
+            removeView(it)
+        }
+        rows.clear()
+        this.state = state
+        val filters = listOf(HostFilter.All) + state.hosts.map { HostFilter.Single(it.host.id) }
+        filters.forEachIndexed { index, filter ->
+            val host = state.hosts.getOrNull(index - 1)
+            val name = host?.host?.name ?: context.getString(R.string.selector_all)
+            val unique = if (host != null && state.hosts.count { it.host.name == name } > 1) {
+                context.getString(R.string.selector_duplicate, name, index)
+            } else {
+                name
+            }
+            val row = SelectorRow(context, host?.host?.id)
+            val selected = state.selected == filter
+            row.isSelected = selected
+            row.addView(
+                label(TITLE_SP).apply { text = (if (selected) "✓ " else "") + name },
+                android.widget.LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+            )
+            if (host != null) {
+                row.addView(
+                    label(BODY_SP).apply { text = selectorHealthText(context, host) },
+                    android.widget.LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT),
+                )
+            }
+            row.contentDescription = unique + if (host == null) "" else "，" + selectorHealthText(context, host)
+            row.setBackgroundColor(if (selected) Color.parseColor("#2A303D") else Color.parseColor("#161A22"))
+            row.setOnClickListener {
+                setOpen(false)
+                onSelected(filter)
+            }
+            row.forget = {
+                setOpen(false)
+                host?.let { onForgetRequested(it.host.id) }
+            }
+            row.forgetLabel = context.getString(R.string.selector_forget, unique)
+            rows += row
+            addView(row)
+        }
+        pendingFocus = true
+        requestLayout()
+    }
+
+    private fun focusIndex() {
+        val current = state ?: return
+        val index = current.hosts.indexOfFirst {
+            it.host.id == current.focusHostId || current.focusHostId == null &&
+                current.selected == HostFilter.Single(it.host.id)
+        } + 1
+        first = (index - capacity + 1).coerceIn(0, maxOf(0, rows.size - capacity))
+    }
+
+    override fun setOpen(open: Boolean) {
+        rows.forEach { it.cancelHold() }
+        if (open && visibility != VISIBLE) {
+            restoreFocus = rootView.findFocus()?.takeIf { it !== this }
+            visibility = VISIBLE
+            pendingFocus = true
+            requestLayout()
+            requestFocus()
+        } else if (!open) {
+            visibility = GONE
+            restoreFocus?.takeIf { it.isAttachedToWindow && it.visibility == VISIBLE }?.requestFocus()
+            restoreFocus = null
+        }
+    }
+
+    override fun setRoundViewport(
+        circleCenterXInPagePx: Float,
+        circleCenterYInPagePx: Float,
+        radiusPx: Float,
+        contentBottomInPagePx: Float,
+    ) {
+        require(circleCenterXInPagePx.isFinite() && circleCenterYInPagePx.isFinite())
+        require(radiusPx.isFinite() && radiusPx > 0 && contentBottomInPagePx.isFinite())
+        val sameCenter = cx == circleCenterXInPagePx && cy == circleCenterYInPagePx
+        if (sameCenter &&
+            radius == radiusPx && bottom == contentBottomInPagePx
+        ) {
+            return
+        }
+        cx = circleCenterXInPagePx
+        cy = circleCenterYInPagePx
+        radius = radiusPx
+        bottom = contentBottomInPagePx
+        requestLayout()
+    }
+
+    private fun rowWidth(top: Int, height: Int): Int {
+        val d = maxOf(abs(top - cy), abs(top + height - cy))
+        val half = sqrt((radius * radius - d * d).coerceAtLeast(0f)) - abs(measuredWidth / 2f - cx) - EDGE
+        return min(MAX_WIDTH, (2 * half).toInt().coerceAtLeast(0))
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
+        rowHeight = if (resources.configuration.fontScale > LARGE_FONT_THRESHOLD) LARGE_ROW_HEIGHT else ROW_HEIGHT
+        capacity = min(MAX_ROWS, ((min(bottom, LIST_BOTTOM) - MENU_TOP) / rowHeight).toInt()).coerceAtLeast(1)
+        if (pendingFocus) {
+            focusIndex()
+            pendingFocus = false
+            focusAfterLayout = true
+        }
+        first = first.coerceIn(0, maxOf(0, rows.size - capacity))
+        rows.forEachIndexed { index, row ->
+            val slot = index - first
+            row.visibility = if (slot in 0 until capacity) VISIBLE else GONE
+            if (row.visibility == VISIBLE) {
+                row.measure(exact(rowWidth(MENU_TOP + slot * rowHeight, rowHeight)), exact(rowHeight))
+            }
+        }
+        hint.measure(
+            MeasureSpec.makeMeasureSpec(
+                rowWidth(MENU_TOP + capacity * rowHeight + HINT_GAP, HINT_HEIGHT),
+                MeasureSpec.AT_MOST,
+            ),
+            exact(HINT_HEIGHT),
+        )
+    }
+
+    private fun exact(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        rows.forEachIndexed { index, row ->
+            if (row.visibility == VISIBLE) {
+                val x = (width - row.measuredWidth) / 2
+                val y = MENU_TOP + (index - first) * rowHeight
+                row.layout(x, y, x + row.measuredWidth, y + rowHeight)
+            }
+        }
+        val x = (width - hint.measuredWidth) / 2
+        val y = MENU_TOP + capacity * rowHeight + HINT_GAP
+        hint.layout(x, y, x + hint.measuredWidth, y + hint.measuredHeight)
+        if (focusAfterLayout) {
+            val wanted = state?.focusHostId?.let { id -> state?.hosts?.indexOfFirst { it.host.id == id }?.plus(1) }
+                ?: rows.indexOfFirst { it.isSelected }
+            rows.getOrNull(wanted)?.takeIf { it.visibility == VISIBLE }?.let {
+                it.requestFocus()
+                it.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+            }
+            focusAfterLayout = false
+        }
+    }
+
+    private fun scrollRows(direction: Int): Boolean {
+        val next = (first + direction).coerceIn(0, maxOf(0, rows.size - capacity))
+        rows.forEach { it.cancelHold() }
+        if (next == first) return false
+        first = next
+        requestLayout()
+        return true
+    }
+
+    override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downY = event.y
+                scrolling = false
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_MOVE -> if (abs(event.y - downY) > slop) {
+                scrolling = true
+                rows.forEach { it.cancelHold() }
+                return true
+            }
+        }
+        return false
+    }
+
+    @SuppressLint("ClickableViewAccessibility") // Rows implement click; outside gesture is dismiss-only.
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_UP) {
+            if (scrolling) {
+                scrollRows(if (event.y < downY) 1 else -1)
+            } else {
+                setOpen(false)
+                onDismissed()
+            }
+            parent?.requestDisallowInterceptTouchEvent(false)
+        }
+        return true
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
+        if (event.action == KeyEvent.ACTION_UP) {
+            setOpen(false)
+            onDismissed()
+        }
+        return true
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.isScrollable = rows.size > capacity
+        if (first > 0) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD)
+        if (first + capacity < rows.size) {
+            info.addAction(
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD,
+            )
+        }
+    }
+
+    override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean = when (action) {
+        AccessibilityNodeInfo.ACTION_SCROLL_FORWARD -> scrollRows(1)
+        AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> scrollRows(-1)
+        else -> super.performAccessibilityAction(action, arguments)
+    }
+
+    override fun onDetachedFromWindow() {
+        setOpen(false)
+        super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        const val MENU_TOP = 100
+        const val TITLE_SP = 24f
+        const val BODY_SP = 20f
+        const val EDGE = 4
+        const val MAX_WIDTH = 340
+        const val MAX_ROWS = 3
+        const val LARGE_FONT_THRESHOLD = 1.1f
+        const val LARGE_ROW_HEIGHT = 104
+        const val ROW_HEIGHT = 84
+        const val LIST_BOTTOM = 388f
+        const val HINT_GAP = 8
+        const val HINT_HEIGHT = 32
+    }
+}
