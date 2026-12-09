@@ -20,7 +20,7 @@ class RoundColumnLayoutTest {
     /** A column right at the height limit, with the circle moved up by burn-in: no row may end up with no width. */
     @Test fun aColumnAtTheLimitDropsTheOptionalRowRatherThanSqueezingARowToNothing() {
         val column = RoundColumnLayout(context)
-        val optional = block(60)
+        val optional = block(100)
         column.addOptional(optional)
         val rows = List(3) { block(120) }
         rows.forEach { column.addView(it) }
@@ -30,5 +30,11 @@ class RoundColumnLayoutTest {
         column.layout(0, 0, 480, 480)
         assertTrue("every row keeps a width: ${rows.map { it.width }}", rows.all { it.width > 0 })
         assertTrue(column.isDropped(optional))
+        for ((above, below) in rows.zipWithNext()) {
+            assertTrue("mandatory rows overlap", below.top >= above.bottom)
+        }
+        for (row in rows) {
+            assertInsideCircle("mandatory row", row.left, row.top + 4, row.right, row.bottom + 4)
+        }
     }
 }
