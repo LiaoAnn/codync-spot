@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ./dev/adb <args> — adb in the dev container, connected to the Spot. OWNER ONLY, from a machine on
-# the tailnet: agents never touch the real device. Read-only things only (logcat, dumpsys);
+# the tailnet: agents never touch the real device. Read-only things (logcat, dumpsys), plus owner pairing-link intent delivery under the Spot lock;
 # installs go through ./dev/install-spot.
 source "$(dirname "$0")/_common.sh"
 in_container "$@"

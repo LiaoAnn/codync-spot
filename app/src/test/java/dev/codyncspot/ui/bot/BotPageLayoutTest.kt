@@ -157,7 +157,7 @@ class BotPageLayoutTest {
         page.setRoundViewport(236f, 240f, 240f, 450f)
         assertTrue("a new viewport lays out again", page.isLayoutRequested)
         measure(page)
-        assertEquals(236f, page.avatar.view.left + page.avatar.view.width / 2f, 1f)
+        assertEquals(240f, page.avatar.view.left + page.avatar.view.width / 2f, 1f)
         assertFalse(page.isLayoutRequested)
     }
 
@@ -188,5 +188,20 @@ class BotPageLayoutTest {
         val row = (withDot.dot.view.left + withDot.nameView.right) / 2f
         assertEquals(240f, row, 1f)
         assertTrue(withDot.dot.view.right <= withDot.nameView.left)
+    }
+
+    @Test
+    fun shiftedViewportKeepsTheCharacterAtItsNominalAnchor() {
+        val page = page(SpotFixtures.mineBots[4], mine)
+        val before = bounds(page.avatar.view)
+        val lastRow = page.hostView.bottom
+        page.setRoundViewport(236f, 244f, 240f, 450f)
+        measure(page)
+        val after = bounds(page.avatar.view)
+        // The shell contributes (+4,-4); the page must not subtract that movement again.
+        assertEquals(before.exactCenterX() + 4f, after.exactCenterX() + 4f, 1f)
+        assertEquals(before.exactCenterY() - 4f, after.exactCenterY() - 4f, 1f)
+        assertEquals(lastRow, page.hostView.bottom)
+        assertFits(page, "nominal anchor under (+4,-4)")
     }
 }
