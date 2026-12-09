@@ -59,17 +59,20 @@ class OverviewGeometryTest {
         plan.slots.forEach { assertTrue(it.labelHi - it.labelLo >= OverviewGeometry.MIN_LABEL) }
     }
 
-    @Test fun cellsKeepTheirNominalCentresWhenTheCircleMoves() {
-        for (count in 1..4) {
-            val still = OverviewGeometry.plan(RoundViewport.DEFAULT, 240f, 240f, count, 70f, 35f)
-            val moved = OverviewGeometry.plan(shifted, 240f, 240f, count, 70f, 35f)
-            // Characters may shrink to fit the moved circle, but each row stays centred on the page's own middle.
-            for (plan in listOf(still, moved)) {
-                var i = 0
-                OverviewGeometry.rows(count).forEach { inRow ->
-                    val row = plan.slots.subList(i, i + inRow)
-                    assertEquals(240f, row.map { it.centerX }.average().toFloat(), 0.01f)
-                    i += inRow
+    @Test fun sparsePagesKeepTheSameFourSlotGridWhenTheCircleMoves() {
+        val shifts = listOf(-4f, 0f, 4f).flatMap { dx -> listOf(-4f, 0f, 4f).map { dy -> dx to dy } }
+        for (labelHeight in listOf(24f, 35f)) {
+            shifts.forEach { (dx, dy) ->
+                val v = RoundViewport(240f - dx, 240f - dy, 240f, 450f - dy)
+                val full = OverviewGeometry.plan(v, 240f, 240f, 4, 70f, labelHeight)
+                assertEquals(4, full.slots.size)
+                assertEquals(480f, full.slots[0].centerX + full.slots[1].centerX, 0.01f)
+                assertEquals(480f, full.slots[2].centerX + full.slots[3].centerX, 0.01f)
+                for (count in 1..4) {
+                    val plan = OverviewGeometry.plan(v, 240f, 240f, count, 70f, labelHeight)
+                    assertEquals(full.avatarPx, plan.avatarPx)
+                    assertEquals(full.cellHeight, plan.cellHeight, 0f)
+                    assertEquals(full.slots.take(count), plan.slots)
                 }
             }
         }

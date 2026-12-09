@@ -72,8 +72,8 @@ internal data class GridPlan(
 )
 
 /**
- * Lays 1 to 4 cells (character over its name row) out on the circle: 1 or 2 side by side, 3 as two over one, 4 as
- * 2×2, around the page's nominal centre ([anchorX], [anchorY]: the middle of the page, the circle's widest part) and
+ * Lays every page out as the same 2×2 grid, filling its first 1 to 4 slots in row order and leaving the rest blank,
+ * around the page's nominal centre ([anchorX], [anchorY]: the middle of the page, the circle's widest part) and
  * as big as the circle allows. A burn-in shifted viewport only narrows or shrinks things; the cells keep their nominal
  * places (the shell moves the whole page). A plan fits when every character is inside the circle and every name gets
  * at least [MIN_LABEL] px; if none fits (huge fonts, a very low content bottom) the [MIN_AVATAR] plan is used anyway.
@@ -87,18 +87,15 @@ internal object OverviewGeometry {
     const val COL_GAP = 56f
     const val MIN_LABEL = 120f
     private const val CELL_GAP = 16f
-    private const val SINGLE_HALF = 170f
     private const val STEP = 2
+    private const val MAX_CELLS = 4
 
-    // #40 arrows occupy screen x8..28 / 452..472, y222..258 including their burn-in envelope.
-    // Page content may also shift ±4px: nominal x34..446 leaves another 2px, only in y216..264.
-    private const val ARROW_BAND_HALF = 24f
-    private const val ARROW_CONTENT_HALF = 206f
+    // #40 arrows occupy screen x8..34 / 446..472, y215..265 including their burn-in envelope.
+    // Page content may also shift ±4px: nominal x40..440 leaves another 2px, only in y209..271.
+    private const val ARROW_BAND_HALF = 31f
+    private const val ARROW_CONTENT_HALF = 200f
 
-    /** How many cells each row holds, top to bottom, for 1 to 4 bots. */
-    private val ROWS = listOf(listOf(1), listOf(2), listOf(2, 1), listOf(2, 2))
-
-    fun rows(count: Int): List<Int> = ROWS[count - 1]
+    private val ROWS = listOf(2, 2)
 
     /** The biggest plan that fits between [top] and the viewport's content bottom, or the smallest one if none do. */
     @Suppress("LongParameterList") // The viewport, the nominal centre, and what the page measured.
@@ -110,12 +107,13 @@ internal object OverviewGeometry {
         top: Float,
         labelHeight: Float,
     ): GridPlan {
-        require(count in 1..ROWS.size)
-        val grid = Grid(viewport, anchorX, anchorY, rows(count), top, labelHeight)
+        require(count in 1..MAX_CELLS)
+        val grid = Grid(viewport, anchorX, anchorY, ROWS, top, labelHeight)
         for (size in MAX_AVATAR downTo MIN_AVATAR step STEP) {
-            grid.place(size, strict = true)?.let { return it }
+            grid.place(size, strict = true)?.let { return it.copy(slots = it.slots.take(count)) }
         }
-        return checkNotNull(grid.place(MIN_AVATAR, strict = false))
+        val fallback = checkNotNull(grid.place(MIN_AVATAR, strict = false))
+        return fallback.copy(slots = fallback.slots.take(count))
     }
 
     private class Grid(
@@ -138,7 +136,7 @@ internal object OverviewGeometry {
             var fits = top + gridHeight <= v.contentBottom
             rows.forEachIndexed { row, inRow ->
                 val rowTop = firstTop + row * (cellHeight + ROW_GAP)
-                val cellHalf = if (inRow == 1) max(size / 2f, SINGLE_HALF) else pitch / 2 - CELL_GAP
+                val cellHalf = pitch / 2 - CELL_GAP
                 for (i in 0 until inRow) {
                     val x = anchorX + (i - (inRow - 1) / 2f) * pitch
                     val slot = slot(x, rowTop, size, cellHalf)
