@@ -63,6 +63,7 @@ class SpotPresentation(context: Context, clock: Clock) {
 }
 
 private class OverviewAdapter(override val view: OverviewPageView) : ShellOverviewPage {
+    override val fixedChrome: android.view.View get() = view.fixedChrome
     override var onBotTapped: (BotKey) -> Unit
         get() = view.onBotTapped
         set(value) { view.onBotTapped = value }
@@ -86,6 +87,7 @@ private class OverviewAdapter(override val view: OverviewPageView) : ShellOvervi
 }
 
 private class BotAdapter(override val view: BotPageView) : ShellBotPage {
+    override val fixedChrome: android.view.View get() = view.fixedChrome
     override fun bind(bot: BotSummary, host: HostSnapshot) = view.bind(bot, host)
 
     override fun setActive(active: Boolean) = view.setActive(active)

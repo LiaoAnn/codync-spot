@@ -39,6 +39,8 @@ class RoundScreenshotTest {
             assertTrue(activity.resources.configuration.isScreenRound)
             activity.screen.applyBurnIn(0, 0)
             navigate(activity.screen)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper())
+                .idleFor(java.time.Duration.ofMillis(ROUTE_TRANSITION_SETTLE_MS))
             val image = BitmapFactory.decodeFile(RoundShot.capture(activity.window.decorView, name).path)
             assertEquals(RoundShot.SIZE, image.width)
             assertEquals(RoundShot.SIZE, image.height)

@@ -110,6 +110,9 @@ class OverviewPageView(
 
     private val texts = OverviewTexts(context, clock)
     internal val cells = mutableListOf<OverviewCellView>()
+
+    /** Header exported to the pager; its layout and binding stay owned by this page. */
+    val fixedChrome: View get() = header
     internal val header = HostHeaderView(context)
     internal val headerIcon: View get() = header.icon
     internal val headerName: TextView get() = header.name

@@ -29,8 +29,12 @@ internal class AvatarRenderer(private val context: Context) {
     private val background = context.getColor(R.color.spot_background)
     private val warning = context.getColor(R.color.spot_dot_needs_you)
     private val onWarning = context.getColor(R.color.spot_on_warning)
+
+    // Shell-only pose; status and badges retain their normal meaning.
+    internal var waiting = false
     val moving: Boolean
         get() {
+            if (waiting) return true
             if (AvatarMood.of(bot?.status ?: BotStatus.IDLE) != AvatarMood.IDLE) return true
             for (member in members) if (member.moving) return true
             return false
@@ -100,9 +104,9 @@ internal class AvatarRenderer(private val context: Context) {
     private fun drawCharacter(canvas: Canvas, size: Float, seconds: Double, animate: Boolean, value: BotSummary) {
         val mood = AvatarMood.of(value.status)
         val t = if (animate) seconds else 0.0
-        val yaw = if (mood == AvatarMood.WORKING) t * 1.4 else -.7
-        val glance = if (mood == AvatarMood.WORKING) round(sin(t * 2 * PI / 3.2) * 1.4).toInt() else 0
-        val blink = animate && mood != AvatarMood.IDLE && (t / 4.7) % 1 < .035
+        val yaw = if (waiting) -.7 + .18 * sin(t * 2 * PI / 8) else if (mood == AvatarMood.WORKING) t * 1.4 else -.7
+        val glance = glance(mood, t)
+        val blink = animate && blinking(mood, t)
         val phase = if (mood == AvatarMood.NEEDS_YOU) t * 5 else Double.NaN
         val cells = geometry?.cells ?: return
         if (cachedSize != size) {
@@ -117,6 +121,18 @@ internal class AvatarRenderer(private val context: Context) {
                 if (!ink.eye) drawInk(canvas, centers[col], centers[row], value)
             }
         }
+    }
+
+    private fun glance(mood: AvatarMood, t: Double): Int =
+        when {
+            waiting -> round(sin(t * 2 * PI / 8)).toInt()
+            mood == AvatarMood.WORKING -> round(sin(t * 2 * PI / 3.2) * 1.4).toInt()
+            else -> 0
+        }
+
+    private fun blinking(mood: AvatarMood, t: Double): Boolean {
+        val phase = t % 4.7
+        return if (waiting) phase >= 3.5 && phase <= 3.65 else mood != AvatarMood.IDLE && (t / 4.7) % 1 < .035
     }
 
     private fun drawInk(canvas: Canvas, x: Float, y: Float, value: BotSummary) {

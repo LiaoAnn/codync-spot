@@ -26,7 +26,8 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Independent #42 audit: no screenshot or production files changed.
- * #18's final composition is tracked by #54; these are the existing independent pages and shell stand-ins.
+ * #18's final composition is audited by #54 (CompositeCircleBoundsTest); these are the independent pages and the shell
+ * with its stand-ins.
  * No safe inset: every nontransparent important pixel centre must be within R240.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -107,7 +108,7 @@ class CircleBoundsTest {
                 }
             }
         }
-        finish(knownStandIns = true)
+        finish()
     }
 
     private fun shifted(page: View, dx: Int, dy: Int): View = FrameLayout(context).apply {
@@ -148,17 +149,8 @@ class CircleBoundsTest {
         if (outside.isNotEmpty()) failures += "$name: ${outside.joinToString()}"
     }
 
-    private fun finish(knownStandIns: Boolean = false) {
-        val expected = if (knownStandIns) {
-            javaClass.getResourceAsStream("/circle-known-failures.txt")!!.bufferedReader().useLines { lines ->
-                lines.filter { it.isNotBlank() && !it.startsWith("#") }.toSet()
-            }
-        } else {
-            emptySet()
-        }
-        // Exact comparison: new/worsened failures AND resolved/stale exceptions demand review.
-        org.junit.Assert.assertEquals("Known stand-ins: #56; composition follow-up: #54", expected, failures.toSet())
-    }
+    // Stand-ins keep their ink inside the viewport too (#56); #54 audits the real composition.
+    private fun finish() = org.junit.Assert.assertEquals("Outside R240", emptySet<String>(), failures.toSet())
 
     private fun auditActualArrows(name: String, shell: SpotScreenView) {
         val pager = if (shell.botPager.visibility == View.VISIBLE) shell.botPager else shell.overviewPager

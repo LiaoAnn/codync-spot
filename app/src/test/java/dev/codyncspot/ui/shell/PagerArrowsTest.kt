@@ -46,7 +46,7 @@ class PagerArrowsTest {
 
     @Test fun largerThickerHintsUseTheAgreedBounds() {
         val bitmap = image(pager(3, 1))
-        for ((left, expected) in listOf(true to Rect(12, 219, 30, 261), false to Rect(450, 219, 468, 261))) {
+        for ((left, expected) in listOf(true to Rect(20, 219, 38, 261), false to Rect(442, 219, 460, 261))) {
             val xs = if (left) 0 until 40 else 440 until 480
             val ink = xs.flatMap { x -> (200 until 280).map { y -> x to y } }
                 .filter { (x, y) -> Color.alpha(bitmap.getPixel(x, y)) > 0 }
@@ -92,10 +92,10 @@ class PagerArrowsTest {
 
     @Test fun quarterSwipeIsDimmerAndCancelledSwipeRestoresRight() {
         val pager = pager(3)
-        val original = image(pager).getPixel(460, 230)
+        val original = image(pager).getPixel(452, 230)
         val touch = Touch(pager)
         touch.swipe(420f, 240f, 300f, 240f, durationMs = 600, release = false)
-        val dimmed = image(pager).getPixel(460, 230)
+        val dimmed = image(pager).getPixel(452, 230)
         assertTrue("visible sample in full arrow", Color.alpha(original) > 0)
         assertTrue(Color.alpha(dimmed) in 1 until Color.alpha(original))
         touch.cancel(300f, 240f)
