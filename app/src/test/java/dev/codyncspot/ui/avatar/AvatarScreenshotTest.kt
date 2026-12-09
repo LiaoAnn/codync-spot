@@ -67,14 +67,19 @@ class AvatarScreenshotTest {
             snapshotMillis = millis
         }
 
+    private fun characterLabel(bot: BotSummary): TextView = words(bot.name)
+
+    @Test
+    fun characterCaptionUsesBotNameWithoutVisibleStatus() {
+        val bot = base.copy(name = "部署小幫手", status = BotStatus.FAILED)
+        assertEquals(bot.name, characterLabel(bot).text.toString())
+    }
+
     private fun single(name: String, title: String, status: BotStatus, millis: Long = 400): Bitmap {
-        val root = frame(title)
+        val root = frame("").apply { tag = title }
         root.put(avatar(base.copy(status = status), millis), 120, 100, 240)
         root.put(
-            StatusLabelView(context).apply {
-                bind(status)
-                gravity = Gravity.CENTER
-            },
+            characterLabel(base.copy(status = status)),
             100,
             365,
             280,
@@ -144,10 +149,7 @@ class AvatarScreenshotTest {
             val y = 100 + i / 2 * 170
             root.put(avatar(base.copy(status = status)), x, y, 100)
             root.put(
-                StatusLabelView(context).apply {
-                    bind(status)
-                    gravity = Gravity.CENTER
-                },
+                characterLabel(base.copy(status = status)),
                 x - 30,
                 y + 105,
                 160,
@@ -202,7 +204,7 @@ class AvatarScreenshotTest {
             status = BotStatus.fromWire("future-status", null),
         )
         root.put(avatar(unknown), 100, 120, 130)
-        root.put(StatusLabelView(context).apply { bind(unknown.status) }, 85, 265, 180, 55)
+        root.put(characterLabel(unknown), 85, 265, 180, 55)
         root.put(avatar(base.copy(isGroup = true, members = listOf("missing"))), 270, 145, 100)
         root.put(words("群組缺資料"), 250, 270, 160, 40)
         root.put(words("BLOB / BLUE"), 120, 340, 240, 40)
@@ -211,13 +213,10 @@ class AvatarScreenshotTest {
 
     @Test fun labelsAtFontScaleOnePointThree() {
         RuntimeEnvironment.setFontScale(1.3f)
-        val root = frame("狀態文字 · 1.3 倍")
-        BotStatus.entries.forEachIndexed { i, status ->
+        val root = frame("機器人名稱 · 1.3 倍")
+        SpotFixtures.mineBots.forEachIndexed { i, bot ->
             root.put(
-                StatusLabelView(context).apply {
-                    bind(status)
-                    gravity = Gravity.CENTER
-                },
+                characterLabel(bot),
                 90,
                 100 + i * 55,
                 300,
@@ -250,7 +249,7 @@ class AvatarScreenshotTest {
             100,
             240,
         )
-        root.put(words("僅供審閱 · 正式失敗臉不變"), 60, 365, 360, 50)
+        root.put(characterLabel(base), 60, 365, 360, 50)
         RoundShot.capture(root, "avatar-failed-x-eyes")
     }
 }

@@ -131,16 +131,16 @@ internal class AvatarRenderer(private val context: Context) {
     }
 
     private fun drawBadge(canvas: Canvas, size: Float, lead: Boolean) {
-        val radius = size * .18f
+        val radius = size * .09f
         val x = size - radius
         val y = if (lead) radius else size - radius
         paint.color = background
         paint.alpha = 255
-        canvas.drawCircle(x, y, radius + 2, paint)
+        canvas.drawCircle(x, y, radius + 1, paint)
         paint.color = warning
         canvas.drawCircle(x, y, radius, paint)
         paint.color = onWarning
-        paint.textSize = size * .2f
+        paint.textSize = size * .1f
         paint.textAlign = Paint.Align.CENTER
         paint.isFakeBoldText = true
         canvas.drawText("!", x, y - (paint.ascent() + paint.descent()) / 2, paint)
