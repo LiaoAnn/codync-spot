@@ -374,6 +374,10 @@ class OverviewPageViewTest {
                 assertEquals(android.text.TextUtils.TruncateAt.END, view.headerName.ellipsize)
                 assertEquals(1, view.headerName.lineCount)
                 assertTrue(view.headerName.layout.getEllipsisCount(0) > 0)
+                val visibleEnd = view.headerName.layout.getEllipsisStart(0)
+                val visibleText = view.headerName.text.take(visibleEnd).toString() + "…"
+                val slack = view.headerName.width - view.headerName.paint.measureText(visibleText)
+                assertTrue("unused name width $slack at $scale", slack in -1f..2f)
                 assertEquals(0, view.headerPage.layout.getEllipsisCount(0))
                 assertTrue(view.headerIcon.width > 0)
                 val icon = view.headerIcon.rectIn(view)
@@ -542,7 +546,7 @@ class OverviewPageViewTest {
         headerContents.forEach { assertTrue(tag, it.rectIn(view).inCircle(cx, cy)) }
         val headerBottom = headerContents.maxOf { it.rectIn(view).bottom }
         val firstAvatarTop = view.cells.minOf { it.avatarView.rectIn(view).top }
-        val minimumGap = if (context.resources.configuration.fontScale >= 1.3f) 19f else 5f
+        val minimumGap = if (context.resources.configuration.fontScale >= 1.3f) 39f else 11f
         assertTrue("$tag header gap ${firstAvatarTop - headerBottom}", firstAvatarTop - headerBottom >= minimumGap)
         assertEquals(0f, view.translationX)
         assertEquals(0f, view.translationY)

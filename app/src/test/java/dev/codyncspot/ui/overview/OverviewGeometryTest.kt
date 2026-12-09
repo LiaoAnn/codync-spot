@@ -38,11 +38,12 @@ class OverviewGeometryTest {
     }
 
     private fun checkSpacing(plan: GridPlan) {
+        assertTrue("compact avatar cap", plan.avatarPx <= 128)
         plan.slots.zipWithNext().forEach { (a, b) ->
             if (a.top == b.top) {
-                assertTrue("avatar gap >= 56", b.centerX - a.centerX - plan.avatarPx >= 56f)
-                assertTrue("cell gap >= 32", b.centerX - b.cellHalf - a.centerX - a.cellHalf >= 32f)
-                assertTrue("name span gap >= 32", b.labelLo - a.labelHi >= 32f)
+                assertEquals("avatar gap", 40f, b.centerX - a.centerX - plan.avatarPx, 0.01f)
+                assertTrue("cell gap >= 20", b.centerX - b.cellHalf - a.centerX - a.cellHalf >= 20f)
+                assertTrue("name span gap >= 20", b.labelLo - a.labelHi >= 20f)
             } else {
                 assertTrue("row gap >= 32", b.top - a.top - plan.cellHeight >= 32f)
             }

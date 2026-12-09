@@ -239,7 +239,7 @@ class OverviewPageView(
             top += notice.measuredHeight + HEADER_PAD
         }
         val fontGrowth = ((resources.configuration.fontScale - 1f) / LARGE_FONT_GROWTH).coerceIn(0f, 1f)
-        contentTop = top + HEADER_PAD + LARGE_FONT_HEADER_EXTRA * fontGrowth
+        contentTop = top + HEADER_PAD + NORMAL_HEADER_EXTRA + LARGE_FONT_HEADER_EXTRA * fontGrowth
         if (cells.isEmpty()) {
             plan = null
             measureMessage(v)
@@ -356,7 +356,8 @@ class OverviewPageView(
         const val MIN_TOUCH = 64
         const val HEADER_PAD = 3f
         const val LARGE_FONT_GROWTH = 0.3f
-        const val LARGE_FONT_HEADER_EXTRA = 14f
+        const val NORMAL_HEADER_EXTRA = 6f
+        const val LARGE_FONT_HEADER_EXTRA = 28f
         const val HEADER_HALF_WIDTH = 120f
         const val TEXT_EDGE = 6f
         const val MESSAGE_BAND = 90f

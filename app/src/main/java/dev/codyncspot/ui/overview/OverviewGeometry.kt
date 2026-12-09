@@ -80,13 +80,13 @@ internal data class GridPlan(
  */
 internal object OverviewGeometry {
     const val MIN_AVATAR = 100
-    const val MAX_AVATAR = 280
+    const val MAX_AVATAR = 128
     const val EDGE = 2f
     const val LABEL_GAP = 4f
     const val ROW_GAP = 32f
-    const val COL_GAP = 56f
+    const val COL_GAP = 40f
     const val MIN_LABEL = 120f
-    private const val CELL_GAP = 16f
+    private const val CELL_GAP = 10f
     private const val STEP = 2
     private const val MAX_CELLS = 4
 
