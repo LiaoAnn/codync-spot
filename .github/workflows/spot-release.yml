@@ -1,0 +1,98 @@
+# Every change to main becomes a signed release that brain installs on the Echo Spot.
+#   build: (also on pull requests) runs the repo's Gradle build (tests + unsigned release APK). No secrets, read-only token.
+#   sign:  in the environment "spot-release" (deployment branches: main only), which holds the
+#          release key. It never checks out or runs repo code: it only aligns and signs the APK that
+#          "build" uploaded, writes spot-release.json and publishes the GitHub Release spot-v<versionCode>.
+# brain polls the releases (gh + ETag), checks the APK against the pinned certificate and installs it
+# over adb (homelab repo: .agents/skills/brain/spot-deploy.md).
+name: spot-release
+on:
+  push:
+    branches: [main]
+  pull_request:     # build only (tests + unsigned APK); "sign" never runs for a PR
+  workflow_dispatch: {}
+concurrency:
+  group: spot-release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version_code: ${{ steps.ver.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+      - name: Android SDK (same platform and build-tools as .devcontainer/Dockerfile)
+        run: |
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0" >/dev/null
+      - id: ver
+        # Grows with every run, so the Spot never sees a new release as a downgrade.
+        run: echo "code=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_OUTPUT"
+      - name: Test and build the unsigned release APK
+        env:
+          VC: ${{ steps.ver.outputs.code }}
+        run: |
+          ./gradlew --console=plain :app:testDebugUnitTest :app:assembleRelease \
+            -PspotVersionCode="$VC" -PspotVersionName="0.1.$VC+${GITHUB_SHA::7}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-apk
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          retention-days: 3
+          if-no-files-found: error
+  sign:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # Secrets SPOT_KEYSTORE_B64 (PKCS12, alias "spot") and SPOT_KEYSTORE_PASS (store = key password).
+    environment: spot-release
+    permissions:
+      contents: write   # gh release create
+    env:
+      VC: ${{ needs.build.outputs.version_code }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-apk
+      - name: "Align and sign (no checkout: the key never meets repo code)"
+        env:
+          KS_B64: ${{ secrets.SPOT_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.SPOT_KEYSTORE_PASS }}
+        run: |
+          set -euo pipefail
+          [[ $VC =~ ^[0-9]+$ ]] || { echo "bad version code"; exit 1; }
+          BT="$ANDROID_HOME/build-tools/37.0.0"
+          [ -x "$BT/apksigner" ] || (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null
+          umask 077
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/spot.p12"
+          "$BT/zipalign" -f -P 16 4 app-release-unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/spot.p12" --ks-type PKCS12 --ks-key-alias spot \
+            --ks-pass env:KS_PASS --key-pass env:KS_PASS --out "codync-spot-$VC.apk" aligned.apk
+          rm -f "$RUNNER_TEMP/spot.p12"
+          "$BT/apksigner" verify --print-certs "codync-spot-$VC.apk" | tee certs.txt
+          CERT=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' certs.txt)
+          PKG=$("$BT/aapt2" dump packagename "codync-spot-$VC.apk")
+          SHA=$(sha256sum "codync-spot-$VC.apk" | cut -d' ' -f1)
+          jq -n --arg pkg "$PKG" --argjson vc "$VC" --arg commit "$GITHUB_SHA" --arg run "$GITHUB_RUN_ID" \
+                --arg sha "$SHA" --arg cert "$CERT" --arg apk "codync-spot-$VC.apk" \
+            '{schema:1, package:$pkg, versionCode:$vc, commit:$commit, run_id:$run, apk:$apk, apk_sha256:$sha, cert_sha256:$cert}' \
+            > spot-release.json
+          cat spot-release.json
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "spot-v$VC" "codync-spot-$VC.apk" spot-release.json \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "spot-v$VC" --notes "Automatic build of main @ ${GITHUB_SHA::7}"

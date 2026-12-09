@@ -13,8 +13,9 @@ android {
         minSdk = 29
         // The Echo Spot runs LineageOS 18.1 = Android 11 = API 30. Ask before changing.
         targetSdk = 30
-        versionCode = 1
-        versionName = "0.1.0"
+        // CI (.github/workflows/spot-release.yml) passes a bigger number on every run; local builds stay 1.
+        versionCode = (project.findProperty("spotVersionCode") as String?)?.toInt() ?: 1
+        versionName = (project.findProperty("spotVersionName") as String?) ?: "0.1.0-dev"
         // The Spot is 32-bit only.
         ndk { abiFilters += "armeabi-v7a" }
     }
@@ -28,6 +29,15 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+    }
+
+    buildTypes {
+        // Debug builds (./dev/install-spot) are a separate app, "Codync Spot (dev)", next to the
+        // release app that brain installs from main, so they never clash over the signing key.
+        getByName("debug") {
+            applicationIdSuffix = ".dev"
+        }
+        // release: unsigned here; CI signs it in the GitHub environment "spot-release".
     }
 
     compileOptions {
