@@ -1,0 +1,137 @@
+package dev.codyncspot.ui.overview
+
+import android.widget.FrameLayout
+import dev.codyncspot.R
+import dev.codyncspot.RoundShot
+import dev.codyncspot.data.Clock
+import dev.codyncspot.fake.SpotFixtures
+import dev.codyncspot.model.OverviewPage
+import dev.codyncspot.model.SpotState
+import dev.codyncspot.ui.avatar.AvatarComponents
+import dev.codyncspot.ui.avatar.BotAvatarView
+import dev.codyncspot.ui.avatar.MemberResolver
+import dev.codyncspot.ui.common.BotAvatarFactory
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
+
+/**
+ * Round screenshots of the overview page with #16's real characters and dots (not placeholders), frozen at 0.4 s.
+ * screenshots/round/overview-*.png.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], qualifiers = "w480dp-h480dp-round-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class OverviewScreenshotTest {
+    private val context get() = RuntimeEnvironment.getApplication()
+    private val originalZone = TimeZone.getDefault()
+
+    @Before fun zone() = TimeZone.setDefault(TimeZone.getTimeZone("Asia/Taipei"))
+
+    @After fun restore() {
+        RuntimeEnvironment.setFontScale(1f)
+        TimeZone.setDefault(originalZone)
+    }
+
+    private fun view(state: SpotState): OverviewPageView {
+        val bots = state.hosts.flatMap { it.bots }
+        val components = AvatarComponents(
+            Clock { SpotFixtures.NOW },
+            MemberResolver { key -> bots.find { it.key == key } },
+        )
+        val avatars =
+            BotAvatarFactory { ctx ->
+                val avatar = components.avatars.create(ctx) as BotAvatarView
+                avatar.snapshotMillis = FRAME_MILLIS
+                avatar
+            }
+        return OverviewPageView(context, avatars, components.dots, components.statusLabels, Clock { SpotFixtures.NOW })
+    }
+
+    private fun shot(
+        name: String,
+        state: SpotState,
+        page: OverviewPage,
+    ) {
+        val file = RoundShot.capture(view(state).apply { bind(page) }, name)
+        assertTrue(file.length() > 0)
+    }
+
+    private fun shot(
+        name: String,
+        state: SpotState,
+        index: Int = 0,
+    ) = shot(name, state, state.overviewPages()[index])
+
+    @Test fun myComputerPageOne() = shot("overview-p1", SpotFixtures.twoHosts, 0)
+
+    @Test fun myComputerPageTwo() = shot("overview-p2", SpotFixtures.twoHosts, 1)
+
+    @Test fun workComputer() = shot("overview-host2", SpotFixtures.twoHosts, 2)
+
+    @Test fun threeBots() {
+        val bots = SpotFixtures.mineBots.take(3)
+        val state = SpotState(listOf(SpotFixtures.host(SpotFixtures.mine, bots)), SpotFixtures.twoHosts.pairing)
+        shot("overview-3-bots", state)
+    }
+
+    @Test fun noBots() = shot("overview-0-bots", SpotFixtures.noBots)
+
+    @Test fun connecting() = shot("overview-connecting", SpotFixtures.connecting)
+
+    @Test fun offline() = shot("overview-offline", SpotFixtures.oneHostOffline, 2)
+
+    @Test fun needsPairing() = shot("overview-needs-pairing", SpotFixtures.needsPairingAndUpdate, 0)
+
+    @Test fun updateNeeded() = shot("overview-update-needed", SpotFixtures.needsPairingAndUpdate, 2)
+
+    @Test fun longNames() = shot("overview-long-names", SpotFixtures.oddities, 0)
+
+    @Test fun largeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        shot("overview-font-1.3", SpotFixtures.twoHosts, 0)
+    }
+
+    @Test fun offlineLargeFont() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        shot("overview-offline-font-1.3", SpotFixtures.oneHostOffline, 2)
+    }
+
+    /** The pager's burn-in shift (#22): the container moves by (dx, dy), the page gets the circle where it lands. */
+    private fun shifted(
+        name: String,
+        dx: Int,
+        dy: Int,
+    ) {
+        RuntimeEnvironment.setFontScale(1.3f)
+        val state = SpotFixtures.twoHosts
+        val page =
+            view(state).apply {
+                bind(state.overviewPages()[0])
+                setRoundViewport(240f - dx, 240f - dy, 240f, 450f - dy)
+                translationX = dx.toFloat()
+                translationY = dy.toFloat()
+            }
+        val shell =
+            FrameLayout(context).apply {
+                setBackgroundColor(context.getColor(R.color.spot_background))
+                addView(page, FrameLayout.LayoutParams(RoundShot.SIZE, RoundShot.SIZE))
+            }
+        assertTrue(RoundShot.capture(shell, name).length() > 0)
+    }
+
+    @Test fun burnInShiftUpLeftLargeFont() = shifted("overview-shift-up-left-font-1.3", -4, -4)
+
+    @Test fun burnInShiftDownRightLargeFont() = shifted("overview-shift-down-right-font-1.3", 4, 4)
+
+    private companion object {
+        const val FRAME_MILLIS = 400L
+    }
+}
