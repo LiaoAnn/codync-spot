@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# ./dev/test [gradle args] — run the JVM unit tests (incl. the round screenshot tests).
+# One class: ./dev/test --tests 'dev.codyncspot.GreetingTest'
+# Report: app/build/reports/tests/testDebugUnitTest/index.html (in the worktree).
+source "$(dirname "$0")/_common.sh"
+in_container "$@"
+exec "$ROOT/gradlew" -p "$ROOT" --console=plain :app:testDebugUnitTest "$@"

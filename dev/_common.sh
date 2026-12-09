@@ -7,6 +7,11 @@
 #     with `docker exec`, starting it first (compose.yaml + compose.local.yaml).
 set -euo pipefail
 
+# Every script: -h / --help prints its header comment (the lines after the shebang) and exits.
+case "${1:-}" in
+  -h|--help) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 0 ;;
+esac
+
 if [ -n "${IN_DEVCONTAINER:-}" ]; then
   ROOT=/workspace
   MODE=container

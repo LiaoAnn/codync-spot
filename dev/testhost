@@ -1,35 +1,46 @@
 #!/usr/bin/env bash
-# ./dev/testhost status|pair|approve <code>|fake-bot|token|logs   (and up|down on your own machine)
-# This worktree's throwaway codync-host v2.58.3 (NOT the real brain/codync hosts).
-# From the dev container its API is $CODYNC_TESTHOST_URL; the commands below go through its admin
-# helper ($CODYNC_TESTHOST_ADMIN, .devcontainer/testhost/testhost.py).
+# ./dev/testhost <command> — this worktree's throwaway Codync test host (codync-host v2.58.3 with a
+# fake bot). NEVER a real host. Commands:
+#   status            wait until it answers (up to 2 min); exit 0 when up
+#   start | stop      start a fresh, empty host / stop it
+#   restart           stop, wipe and start: a new empty host
+#   fake-bot          add a bot running upstream fake_agent.py
+#   pair              print a one-time pairing link as JSON (pairingUrl) — never commit or log it
+#   approve <code>    approve a pairing client by the 6 digits it shows (within 90 s)
+#   token             the host's local API token (throwaway)
+#   logs              the host's last 200 log lines
+#   up | down         your own machine only: create / remove the test host container
+# In the dev container the host is $CODYNC_TESTHOST_URL; these commands go through its admin helper
+# $CODYNC_TESTHOST_ADMIN (.devcontainer/testhost/testhost.py). On the shared dev pool the container
+# starts with the sandbox.
 source "$(dirname "$0")/_common.sh"
 cmd="${1:-}"
 if [ "$MODE" = local ] && { [ "$cmd" = up ] || [ "$cmd" = down ]; }; then
   T=("${COMPOSE[@]}" --profile testhost)
   case "$cmd" in
-    up)   ensure_volumes; exec "${T[@]}" up -d --build testhost ;;
+    up)   ensure_volumes; exec "${T[@]}" up -d testhost ;;
     down) exec "${T[@]}" rm -sf testhost ;;
   esac
 fi
 if [ "$MODE" = pool ] && { [ "$cmd" = up ] || [ "$cmd" = down ]; }; then
-  echo "[dev] shared dev pool: the test host starts and stops with this worktree's sandbox (./dev/up, ./dev/down)." >&2
+  echo "[dev] shared dev pool: the test host container comes with the sandbox; use start/stop/restart." >&2
   exit 0
 fi
 in_container "$@"
 A="${CODYNC_TESTHOST_ADMIN:?not set: is this the dev container?}"
-c() { curl -fsS --max-time 60 "$@" || { echo "[dev] test host not answering at $A (./dev/testhost status)" >&2; exit 1; }; }
+c() { curl -fsS --max-time 60 "$@" || { echo "[dev] test host admin not answering at $A (./dev/testhost status)" >&2; exit 1; }; }
 case "$cmd" in
   status)
     for _ in $(seq 60); do
       if curl -fsS --max-time 5 "$A/health" >/dev/null 2>&1; then echo "test host up at $CODYNC_TESTHOST_URL"; exit 0; fi
       sleep 2
     done
-    echo "test host not ready at $CODYNC_TESTHOST_URL" >&2; exit 1 ;;
+    echo "test host not ready at $CODYNC_TESTHOST_URL (./dev/testhost logs, ./dev/testhost start)" >&2; exit 1 ;;
+  start|stop|restart) c -X POST "$A/$cmd" ;;
   pair)     c -X POST "$A/pair" ;;
   approve)  c -X POST "$A/approve/${2:?usage: approve <code>}" ;;
   fake-bot) c -X POST "$A/fake-bot"; echo ;;
   token)    c "$A/token" ;;
   logs)     c "$A/logs" ;;
-  *) echo "usage: $0 status|pair|approve <code>|fake-bot|token|logs  (up|down: own machine only)" >&2; exit 2 ;;
+  *) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
 esac

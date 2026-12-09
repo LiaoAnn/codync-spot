@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# ./dev/screenshot [out.png] — save the Spot screen (default: screenshots/spot-<time>.png).
+# ./dev/screenshot [out.png] — save the real Spot's screen (default screenshots/spot-<time>.png).
+# OWNER ONLY, from a machine on the tailnet. Agents use ./dev/round-shots instead.
 source "$(dirname "$0")/_common.sh"
 in_container "$@"
 out="${1:-$ROOT/screenshots/spot-$(date +%Y%m%d-%H%M%S).png}"

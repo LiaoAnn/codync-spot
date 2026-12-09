@@ -1,6 +1,21 @@
 #!/usr/bin/env bash
-# Build, install and launch the app on the Spot. Holds the Spot lock (one worktree at a time).
+# ./dev/install-spot [--yes] — build, install and launch the app on the real Echo Spot over adb.
+# OWNER ONLY. Agents never touch the real device: they finish with ./dev/test and ./dev/round-shots.
+# Needs a machine on the tailnet (your WSL or Linux VM; not the shared dev pool, which can't reach
+# the Spot). Asks before installing unless --yes. Holds the Spot lock (one install at a time).
 source "$(dirname "$0")/_common.sh"
+if [ "$MODE" = pool ]; then
+  echo "[dev] install-spot: the shared dev pool can't reach the Spot. The owner runs this on a machine on the tailnet." >&2
+  exit 1
+fi
+if [ "$MODE" = local ]; then
+  if [ "${1:-}" != --yes ]; then
+    [ -t 0 ] || { echo "[dev] install-spot is for the owner at a terminal (or pass --yes)." >&2; exit 1; }
+    read -r -p "Install this worktree's build on the real Spot? [y/N] " a
+    [ "$a" = y ] || [ "$a" = Y ] || { echo "cancelled"; exit 1; }
+  fi
+  set -- --yes
+fi
 in_container "$@"
 "$ROOT/gradlew" -p "$ROOT" --console=plain :app:assembleDebug
 # Start the adb server BEFORE taking the lock, or the server keeps the lock fd open forever.

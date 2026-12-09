@@ -17,12 +17,12 @@
     },
     {
       "name": "build",
-      "command": "./dev/gradle :app:assembleDebug",
+      "command": "./dev/build",
       "icon": "build"
     },
     {
       "name": "test",
-      "command": "./dev/gradle :app:testDebugUnitTest",
+      "command": "./dev/test",
       "icon": "test"
     },
     {
@@ -31,14 +31,24 @@
       "icon": "test"
     },
     {
-      "name": "lint",
+      "name": "check",
       "command": "./dev/check",
+      "icon": "lint"
+    },
+    {
+      "name": "lint",
+      "command": "./dev/lint",
       "icon": "lint"
     },
     {
       "name": "format",
       "command": "./dev/format",
       "icon": "lint"
+    },
+    {
+      "name": "testhost-restart",
+      "command": "./dev/testhost restart",
+      "icon": "configure"
     },
     {
       "name": "install-spot",

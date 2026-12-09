@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Auto-fix formatting (ktlint rules via detekt-formatting).
+# ./dev/format — auto-fix formatting (ktlint rules via detekt-formatting), then re-check with ./dev/lint.
 source "$(dirname "$0")/_common.sh"
 in_container "$@"
 exec "$ROOT/gradlew" -p "$ROOT" --console=plain detekt -PdetektAutoCorrect=true "$@"

@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Stop and remove this worktree's containers (shared volumes are kept).
-# Shared dev pool: runs `wt-down` (removes this worktree's sandbox; the shared Gradle cache stays).
+# ./dev/down — remove this worktree's containers (shared dev pool: wt-down). The Gradle cache stays.
 source "$(dirname "$0")/_common.sh"
 case "$MODE" in
   container) echo "run this outside the dev container" >&2; exit 1 ;;

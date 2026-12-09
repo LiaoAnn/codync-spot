@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Start this worktree's dev container (builds the image the first time). Safe to run many times.
-# Shared dev pool: runs `wt-up` (dev container + test host in this worktree's sandbox).
+# ./dev/up — start this worktree's dev container (shared dev pool: wt-up, dev + test host). Safe to repeat.
 source "$(dirname "$0")/_common.sh"
 case "$MODE" in
   container) echo "already inside the dev container"; exit 0 ;;

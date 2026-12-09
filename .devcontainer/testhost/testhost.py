@@ -9,6 +9,9 @@ and the dev container can't `docker exec` into this container (on the shared dev
 Docker in reach). The admin API is reachable only inside this worktree's compose network:
 
   GET  /health          200 once the host answers
+  POST /start           start the host (a fresh, empty one) if it isn't running
+  POST /stop            stop the host (the admin API keeps running)
+  POST /restart         stop, wipe and start: a new empty host
   GET  /token           the host's local API token (throwaway, tmpfs)
   POST /pair            codync-host pair --json
   POST /approve/<code>  codync-host access approve <code>
@@ -132,6 +135,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            if self.path == "/start":
+                return self.reply(200, b"started\n" if start_host() else b"already running\n")
+            if self.path == "/stop":
+                return self.reply(200, b"stopped\n" if stop_host() else b"not running\n")
+            if self.path == "/restart":
+                stop_host()
+                start_host()
+                return self.reply(200, b"restarted (empty host)\n")
             if self.path == "/pair":
                 return self.reply(*run(BIN, "pair", "--json", "--port", str(PORT)))
             m = re.fullmatch(r"/approve/([A-Za-z0-9-]{1,64})", self.path)
@@ -153,21 +164,52 @@ class Handler(BaseHTTPRequestHandler):
         print("[testhost] " + fmt % args, flush=True)
 
 
-def serve():
-    """codync-host serve, its output to stdout and to HOME/host.log; exits the container with it."""
-    os.makedirs(HOME, exist_ok=True)
-    env = dict(os.environ, **({} if CLOUD == "on" else NO_CLOUD))
-    proc = subprocess.Popen([BIN, "serve", "--bind", "0.0.0.0", "--port", str(PORT)],
-                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+HOST = {"proc": None}
+HOST_LOCK = threading.Lock()
+
+
+def start_host():
+    """Start codync-host serve on a fresh, empty CODYNC_HOME (a no-op when it already runs)."""
+    with HOST_LOCK:
+        if HOST["proc"] and HOST["proc"].poll() is None:
+            return False
+        if os.path.isdir(HOME):
+            for name in os.listdir(HOME):  # wipe the last run: every start is a new, empty host
+                path = os.path.join(HOME, name)
+                shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+        os.makedirs(HOME, exist_ok=True)
+        env = dict(os.environ, **({} if CLOUD == "on" else NO_CLOUD))
+        proc = subprocess.Popen([BIN, "serve", "--bind", "0.0.0.0", "--port", str(PORT)],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+        HOST["proc"] = proc
+        threading.Thread(target=pump, args=(proc,), daemon=True).start()
+        return True
+
+
+def stop_host():
+    with HOST_LOCK:
+        proc = HOST["proc"]
+        if not proc or proc.poll() is not None:
+            return False
+        proc.terminate()
+        try:
+            proc.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+        return True
+
+
+def pump(proc):
+    """The host's output to stdout and to HOME/host.log."""
     with open(os.path.join(HOME, "host.log"), "ab", buffering=0) as log:
         for line in proc.stdout:
             sys.stdout.buffer.write(line)
             sys.stdout.flush()
             log.write(line)
-    os._exit(proc.wait() or 1)
 
 
 if __name__ == "__main__":
     install()
-    threading.Thread(target=serve, daemon=True).start()
+    start_host()
     ThreadingHTTPServer(("0.0.0.0", 19223), Handler).serve_forever()

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
-# ./dev/round-shots — render every screen as the Spot shows it: 480x480 px, outside the circle of
-# radius 240 (no inset) black. Writes screenshots/round/<name>.png in this worktree; open and look.
-# JVM only (Robolectric): no emulator, no Spot. Tests: app/src/test/.../RoundScreenshotTest.kt.
+# ./dev/round-shots [gradle args] — render every screen and state as the Spot shows it: 480×480 px,
+# everything outside the circle of radius 240 (no inset, no safe area) painted black.
+# Writes screenshots/round/<name>.png in this worktree: open each PNG and look.
+# JVM only (Robolectric, API 30, round, mdpi): no emulator, no Spot. It can't show the system bars
+# (immersive mode), animations or speed: those need the owner's check on the real Spot.
+# Tests: app/src/test/java/dev/codyncspot/RoundScreenshotTest.kt (one test per screen or state).
 source "$(dirname "$0")/_common.sh"
 in_container "$@"
 rm -rf "$ROOT/screenshots/round"

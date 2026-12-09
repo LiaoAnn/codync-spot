@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# ./dev/lint [gradle args] — detekt + ktlint formatting rules + Android lint, no tests, no build.
+# Fix formatting with ./dev/format. Everything before a commit: ./dev/check.
+source "$(dirname "$0")/_common.sh"
+in_container "$@"
+exec "$ROOT/gradlew" -p "$ROOT" --console=plain detekt :app:lintDebug "$@"

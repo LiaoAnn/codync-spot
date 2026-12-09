@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# ./dev/adb <args> — adb in the dev container. Connects to the Spot first.
-# Do NOT use this for install/reboot without the Spot lock; use ./dev/install-spot.
+# ./dev/adb <args> — adb in the dev container, connected to the Spot. OWNER ONLY, from a machine on
+# the tailnet: agents never touch the real device. Read-only things only (logcat, dumpsys);
+# installs go through ./dev/install-spot.
 source "$(dirname "$0")/_common.sh"
 in_container "$@"
 adb connect "$SPOT_SERIAL" >/dev/null 2>&1 || true

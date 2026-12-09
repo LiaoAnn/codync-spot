@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Open a shell (or run a command) in this worktree's dev container: ./dev/shell [cmd...]
+# ./dev/shell [cmd...] — a shell, or one command, in this worktree's dev container.
 source "$(dirname "$0")/_common.sh"
 in_container "$@"
 if [ $# -eq 0 ]; then exec bash; else exec bash -lc "$*"; fi

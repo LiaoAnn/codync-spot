@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# ./dev/build [gradle args] — build the debug APK in the dev container.
+# Output: app/build/outputs/apk/debug/app-debug.apk (in the worktree).
+# Works the same on your own machine and on the shared dev pool (runs through wt-exec there).
+source "$(dirname "$0")/_common.sh"
+in_container "$@"
+exec "$ROOT/gradlew" -p "$ROOT" --console=plain :app:assembleDebug "$@"
