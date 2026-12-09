@@ -12,6 +12,8 @@ import dev.codyncspot.model.PairingLoss
 import dev.codyncspot.model.PairingState
 import dev.codyncspot.model.SpotState
 import dev.codyncspot.model.UpdateSide
+import dev.codyncspot.ui.avatar.BotDotView
+import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.shell.FakeOverviewPage
 import dev.codyncspot.ui.shell.FakeScheduler
 import dev.codyncspot.ui.shell.ShellBotPage
@@ -80,7 +82,11 @@ class BotHeaderDesignScreenshotTest {
         val screen = SpotScreenView(
             context,
             { FakeOverviewPage(it) },
-            { DesignBotPage(BotPageTestKit.page(it, BotPageTestKit.official())) },
+            { ctx ->
+                val official = BotPageTestKit.official()
+                val factories = Triple(official.first, BotDotFactory { BotDotView(it) }, official.third)
+                DesignBotPage(BotPageTestKit.page(ctx, factories))
+            },
             BotPageTestKit.clock,
             FakeScheduler(),
         ).apply {
