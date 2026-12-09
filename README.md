@@ -35,3 +35,37 @@
 - 正式鑰匙不在 git：在 GitHub 環境 `spot-release` 的 secrets，和 brain 上的備份（homelab repo 的 secrets skill）。
 
 給 agent 的規則和所有指令：`AGENTS.md`。Spot 的 adb 設定：`device/rook/README.md`。
+
+## 配對兩台電腦（由你操作）
+
+Spot 只讀取 bot 名單與狀態。每台電腦各自一條連線，直接透過 tailnet，
+不用 Codync 雲端或帳號；host 必須沒有加入 Codync 帳號。
+
+1. 在要配對的電腦執行 `codync-host pair`，複製完整的 `codync://pair?...` 連結，
+   終端機留著等待核准。連結十分鐘內有效、只能用一次，不要貼到聊天、筆記或 issue。
+2. 在能透過 tailnet 連到 Spot、有既有 adb 金鑰的開發機，從 repo 根目錄執行下面一行。
+   先用 Bash 的 `set +o history` 關閉歷史紀錄，再把 `<配對連結>` 換成原封不動的完整連結；
+   做完可用 `set -o history` 恢復。不要解碼、換行或改動連結。**這一步由你自己做，agent 不執行或經手連結。**
+
+   ```sh
+   ./dev/shell 'flock --close -w 600 /locks/spot.lock ./dev/adb shell "am start -n dev.codyncspot/.pairing.PairingActivity --es pairing_link \"<配對連結>\""'
+   ```
+
+   這行透過現有的 `./dev/adb`，並持有裝置鎖（與安裝共用，最多等十分鐘）。
+   外層單引號保護開發機 shell，裝置端的雙引號保護連結中的 `&`；
+   使用 host CLI 原始的 URL 編碼連結，不貼入含未編碼引號、反引號、`$` 或換行的自改文字。
+   正式版套件是 `dev.codyncspot`；若要配對獨立的開發版，只把 `-n` 後套件改為
+   `dev.codyncspot.dev/dev.codyncspot.pairing.PairingActivity`，類別路徑不變。
+3. Spot 會顯示六位數。回到該電腦，確認兩邊數字相同後按 `y`；
+   也可用 `codync-host access list` 看請求、`codync-host access approve <6 位數>` 核准。
+4. 第二台電腦重複上述步驟。公司電腦的連結需自行複製到可連 Spot 的開發機。
+   重新配對同一台會取代該台的舊憑證，其他電腦不受影響。
+
+配對後左右滑動總覽、點角色進單一 bot、往下滑或返回回總覽；長按電腦名稱三秒，
+確認後只忘記該台電腦在 Spot 上的資料。憑證由 Android Keystore 保護，重啟不需重新配對。
+一台離線只標示該台，保留上次 bot，另一台繼續更新。連不到先檢查 tailnet；
+需要調整 ACL 時請轉交 Bob，不由 app 或 agent 修改。
+
+真機確認：兩台配對與 CLI 核准、狀態更新、左右與下滑手感、長按忘記的確認、
+角色動畫速度、離線與自動重連、重啟後不用重新配對、沉浸模式與螢幕常亮。
+檢查 logcat 不應出現配對連結，檢查時不要把含敏感資料的輸出貼到聊天。
