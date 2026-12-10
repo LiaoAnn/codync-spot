@@ -64,15 +64,3 @@ private fun priority(bot: BotSummary): Priority =
 /** Full identity is essential: the same bot ID on another host is a different slot. */
 fun OverviewProjection.pageIndexOf(key: BotKey): Int =
     pages.indexOfFirst { page -> page.slots.any { it?.key == key } }
-
-/** First surviving previous slot anchors updates; -1 means there are no pages (the unpaired screen). */
-fun OverviewProjection.anchoredPageIndex(
-    previous: OverviewGridPage?,
-    previousIndex: Int,
-): Int {
-    if (pages.isEmpty()) return -1
-    val anchored = previous?.slots?.filterNotNull()?.firstNotNullOfOrNull { item ->
-        pageIndexOf(item.key).takeIf { it >= 0 }
-    }
-    return anchored ?: previousIndex.coerceIn(pages.indices)
-}
