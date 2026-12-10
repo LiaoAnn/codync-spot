@@ -77,18 +77,19 @@ on the dark background? Is every state readable without colour?
 
 ## Visual design review (before the owner sees any image)
 The owner must never be the one who finds misaligned text or uneven rows. Before a UI change goes to
-the owner, **another agent** (not the one who built it) reviews the round PNGs with a designer's eye:
-one PNG at a time, every item below, judged on the pixels (not on gravity or layout params). Anything
-that fails is fixed, re-shot and reviewed again; only then do the images go to the owner. The PR lists
-the result of each item (pass, or what was fixed) and the PNGs it was checked on.
+the owner, **another agent** (not the one who built it) reviews every round PNG (the 1.3 ones
+included) with a designer's eye: one PNG at a time, every item below, judged on the pixels (not on
+gravity or layout params). Anything that fails is fixed, re-shot and reviewed again; only then do the
+images go to the owner. The PR lists the result of each item (pass, or what was fixed) and the PNGs it
+was checked on.
 
 1. **Centring and alignment**: text in one group shares one alignment (no left-aligned status under
    centred names); what is meant to be centred is really centred, in its container and in the circle.
 2. **Repeated elements evenly divided and spaced**: the same row height, the same vertical position of
    the text in each row, the same top and bottom padding, and a selected or pressed background that
    covers the same area on every row.
-3. **Text hierarchy**: primary and secondary information clearly differ in size, weight and colour;
-   use `SpotType` sizes (its face is Regular only: no synthetic bold).
+3. **Text hierarchy**: primary and secondary information clearly differ in size and colour; use the
+   `SpotType` roles (weight is fixed: the face is Regular only, no synthetic bold).
 4. **No unnecessary words**: the normal state says nothing extra (e.g. no "已連線" while connected).
 5. **No overflow**: text and backgrounds stay inside their container and don't cover the content
    behind; an overlay (selector, panel) is clearly set off from the page behind it.
