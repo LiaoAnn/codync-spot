@@ -54,7 +54,7 @@ internal class ComputerIconView(
     }
 
     fun setDevice(device: String?) {
-        glyph =
+        val next =
             when (device) {
                 "laptop" -> LAPTOP
                 "macmini", "macstudio" -> BOX
@@ -62,6 +62,8 @@ internal class ComputerIconView(
                 "cloud" -> CLOUD
                 else -> MONITOR // imac, desktop, linux, unknown
             }
+        if (next === glyph) return
+        glyph = next
         invalidate()
     }
 
