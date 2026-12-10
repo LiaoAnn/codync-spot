@@ -12,9 +12,10 @@ internal const val CHROME_FADE_MS = 120L
 
 /**
  * The one fixed heading a [SwipePager] shows on top of its pages (#72). The heading is a page's own view (the page
- * binds, measures and lays it out in page coordinates); here it only gets attached, pinned to the screen with
- * `translationX = scrollX` (never moved by a later layout pass), and swapped. A swap is instant, or a crossfade of
- * [CHROME_FADE_MS] where both headings stay where they are; a new swap mid-fade carries on from the current alphas.
+ * binds, measures and lays it out in page coordinates); here it only gets attached as the pager's direct child,
+ * above the scrolling page strip, so nothing moves it while paging (#77), and swapped. A swap is instant, or a
+ * crossfade of [CHROME_FADE_MS] where both headings stay where they are; a new swap mid-fade carries on from the
+ * current alphas.
  */
 internal class FixedChromeSlot(
     private val pager: ViewGroup,
@@ -43,15 +44,9 @@ internal class FixedChromeSlot(
         this.key = key
     }
 
-    fun follow(scrollX: Int) {
-        view?.translationX = scrollX.toFloat()
-        fading?.translationX = scrollX.toFloat()
-    }
-
     fun show(
         page: ShellPage?,
         key: Any?,
-        scrollX: Int,
         crossfade: Boolean,
     ) {
         val next = page?.fixedChrome
@@ -71,7 +66,6 @@ internal class FixedChromeSlot(
             pager.addView(next)
         }
         view = next
-        follow(scrollX)
         if (old == null || next == null || !crossfade) {
             old?.let { detach(it) }
             next?.alpha = 1f
@@ -126,6 +120,5 @@ internal class FixedChromeSlot(
     private fun detach(view: View) {
         pager.removeView(view)
         view.alpha = 1f
-        view.translationX = 0f
     }
 }

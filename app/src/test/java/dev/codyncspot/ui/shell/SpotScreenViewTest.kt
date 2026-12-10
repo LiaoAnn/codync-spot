@@ -147,10 +147,10 @@ class SpotScreenViewTest {
         idle(FRAME_SETTLE_MS)
         val t = Touch(view)
         t.swipe(400f, 240f, 250f, 240f, durationMs = 300, release = false)
-        val scroll = view.overviewPager.scrollX
+        val scroll = view.overviewPager.pageScroll
         assertTrue(scroll > 100)
         view.bind(two)
-        assertEquals(scroll, view.overviewPager.scrollX)
+        assertEquals(scroll, view.overviewPager.pageScroll)
         t.move(200f, 240f)
         t.up(200f, 240f)
         view.bind(two)
@@ -168,7 +168,7 @@ class SpotScreenViewTest {
         t.swipe(400f, 240f, 200f, 240f, durationMs = 300, release = false)
         val pinned = SpotFixtures.bot(mine, "m-new", "新來的", pinned = true)
         view.bind(SpotState(listOf(host(mine, listOf(pinned) + mineBots), host(work, workBots)), PairingState.Idle))
-        assertEquals(4 * 480 + 200, view.botPager.scrollX)
+        assertEquals(4 * 480 + 200, view.botPager.pageScroll)
         t.move(190f, 240f)
         t.up(190f, 240f)
         idle(300)

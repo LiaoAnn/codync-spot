@@ -64,7 +64,7 @@ class SwipePagerTest {
         touch.swipe(400f, 240f, 400f - 170f, 240f, durationMs = 1_000)
         idle(SETTLE)
         assertEquals(1, pager.currentIndex)
-        assertEquals(480, pager.scrollX)
+        assertEquals(480, pager.pageScroll)
         assertEquals(listOf(1), selected)
     }
 
@@ -73,7 +73,7 @@ class SwipePagerTest {
         touch.swipe(400f, 240f, 300f, 240f, durationMs = 1_000)
         idle(SETTLE)
         assertEquals(0, pager.currentIndex)
-        assertEquals(0, pager.scrollX)
+        assertEquals(0, pager.pageScroll)
         assertTrue(selected.isEmpty())
     }
 
@@ -87,21 +87,21 @@ class SwipePagerTest {
     @Test fun pageFollowsTheFingerWhileDragging() {
         setUp(3)
         touch.swipe(400f, 240f, 300f, 240f, durationMs = 200, release = false)
-        assertEquals(100, pager.scrollX)
+        assertEquals(100, pager.pageScroll)
     }
 
     @Test fun settlingTakesAtMost250ms() {
         setUp(3)
         touch.swipe(400f, 240f, 220f, 240f, durationMs = 1_000)
         idle(250)
-        assertEquals(480, pager.scrollX)
+        assertEquals(480, pager.pageScroll)
         assertTrue(pager.isIdle)
     }
 
     @Test fun firstAndLastPageResistAndDoNotWrap() {
         setUp(3)
         touch.swipe(100f, 240f, 400f, 240f, durationMs = 300, release = false)
-        assertTrue("resistance at the start: ${pager.scrollX}", pager.scrollX > -150 && pager.scrollX < 0)
+        assertTrue("resistance at the start: ${pager.pageScroll}", pager.pageScroll > -150 && pager.pageScroll < 0)
         touch.up(400f, 240f)
         idle(SETTLE)
         assertEquals(0, pager.currentIndex)
@@ -109,7 +109,7 @@ class SwipePagerTest {
         touch.swipe(400f, 240f, 40f, 240f, durationMs = 100)
         idle(SETTLE)
         assertEquals(2, pager.currentIndex)
-        assertEquals(960, pager.scrollX)
+        assertEquals(960, pager.pageScroll)
     }
 
     @Test fun tapReachesThePage() {
@@ -192,7 +192,7 @@ class SwipePagerTest {
         touch.cancel(100f, 240f)
         idle(SETTLE)
         assertEquals(0, pager.currentIndex)
-        assertEquals(0, pager.scrollX)
+        assertEquals(0, pager.pageScroll)
         assertTrue(selected.isEmpty())
     }
 
@@ -208,7 +208,7 @@ class SwipePagerTest {
         touch.up(240f, 240f, 30)
         idle(SETTLE)
         assertTrue(pager.isIdle)
-        assertEquals(pager.currentIndex * 480, pager.scrollX)
+        assertEquals(pager.currentIndex * 480, pager.pageScroll)
     }
 
     @Test fun tapCatchingAFreshSettleFinishesTheSwipeInsteadOfRevertingIt() {
@@ -218,7 +218,7 @@ class SwipePagerTest {
         touch.up(240f, 240f, 30)
         idle(SETTLE)
         assertEquals(1, pager.currentIndex)
-        assertEquals(480, pager.scrollX)
+        assertEquals(480, pager.pageScroll)
         assertEquals(listOf(1), selected)
     }
 

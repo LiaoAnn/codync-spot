@@ -51,7 +51,7 @@ class OverviewPageStabilityViewTest {
     private fun SpotScreenView.assertOnFirstPage(why: String) {
         assertEquals(why, 0, (route as ShellRoute.Overview).pageIndex)
         assertEquals(why, 0, overviewPager.currentIndex)
-        assertEquals(why, 0, overviewPager.scrollX)
+        assertEquals(why, 0f, overviewPager.pageAt(0)!!.view.x, 0f)
         assertEquals(why, "1/2", indicator.label)
     }
 
@@ -94,7 +94,9 @@ class OverviewPageStabilityViewTest {
         assertEquals("fixture: m1 moved to page 1", "m1", view.selection.projection.pages[0].slots[3]!!.key.botId)
         assertEquals(1, (view.route as ShellRoute.Overview).pageIndex)
         assertEquals(1, view.overviewPager.currentIndex)
-        assertEquals(480, view.overviewPager.scrollX)
+        // #79 moves the pages themselves; the selected page must actually fill the viewport.
+        assertEquals(0f, view.overviewPager.pageAt(1)!!.view.x, 0f)
+        assertEquals(-480f, view.overviewPager.pageAt(0)!!.view.x, 0f)
         assertEquals("2/2", view.indicator.label)
     }
 
@@ -109,7 +111,8 @@ class OverviewPageStabilityViewTest {
         assertEquals("applied after the settle", 4, view.selection.projection.bots.count { !it.isFresh })
         assertEquals(1, (view.route as ShellRoute.Overview).pageIndex)
         assertEquals(1, view.overviewPager.currentIndex)
-        assertEquals(480, view.overviewPager.scrollX)
+        assertEquals(0f, view.overviewPager.pageAt(1)!!.view.x, 0f)
+        assertEquals(-480f, view.overviewPager.pageAt(0)!!.view.x, 0f)
         assertEquals("2/2", view.indicator.label)
     }
 

@@ -94,6 +94,15 @@ class SwipePager(
     val isIdle: Boolean get() = mode == Mode.NONE && settle == null
 
     private val arrows = PagerArrows()
+
+    /**
+     * How far the pages are scrolled. The pager itself never scrolls (#77): each page is offset instead, so the fixed
+     * heading, a direct child, has nothing to cancel. On the device a heading inside a scrolled view and pushed back by
+     * its own translation lags a frame, because an animator's scroll re-records the pages only on the next frame while
+     * a translation applies at once.
+     */
+    internal var pageScroll = 0
+        private set
     private val chrome = FixedChromeSlot(this)
     internal var navigationEnabled = true
     private var arrowGesture = false
@@ -159,7 +168,7 @@ class SwipePager(
         finishSettle()
         currentIndex = index.coerceIn(0, maxOf(count - 1, 0))
         populate()
-        scrollTo(currentIndex * pageWidth, 0)
+        scrollPages(currentIndex * pageWidth)
         updateActive(animateChrome)
     }
 
@@ -177,7 +186,7 @@ class SwipePager(
             populate(rebind = true)
             if (shift != 0) {
                 dragStartScroll += shift
-                scrollTo(scrollX + shift, 0)
+                scrollPages(pageScroll + shift)
             }
             updateActive()
             return
@@ -185,7 +194,7 @@ class SwipePager(
         finishSettle()
         currentIndex = index.coerceIn(0, maxOf(count - 1, 0))
         populate(rebind = true)
-        scrollTo(currentIndex * pageWidth, 0)
+        scrollPages(currentIndex * pageWidth)
         updateActive()
     }
 
@@ -272,6 +281,8 @@ class SwipePager(
             adapter!!.bind(page, index)
             pages[index] = page
             addView(page.view, 0) // under the fixed heading, which stays the last child
+            // At its place right away (a reused page still sits where it was); the next layout sizes it.
+            page.view.offsetLeftAndRight(index * pageWidth - pageScroll - page.view.left)
         }
     }
 
@@ -305,13 +316,12 @@ class SwipePager(
         if (ownerIndex != null && chrome.showsOwn() && sharesHeading(ownerIndex)) {
             chrome.keep(key)
             owner?.let { adapter?.bindChrome(it, currentIndex) }
-            chrome.follow(scrollX)
             return
         }
         page?.let { adapter?.bindChrome(it, currentIndex) }
         val changed = key != null && chrome.key != null && key != chrome.key
         val crossfade = animate && changed && shown && ValueAnimator.areAnimatorsEnabled()
-        chrome.show(page, key, scrollX, crossfade)
+        chrome.show(page, key, crossfade)
     }
 
     override fun onMeasure(
@@ -334,14 +344,22 @@ class SwipePager(
         b: Int,
     ) {
         val w = r - l
-        pages.forEach { (index, page) -> page.view.layout(index * w, 0, index * w + w, b - t) }
-        if (changed && settle == null && mode != Mode.HORIZONTAL) scrollTo(currentIndex * w, 0)
-        chrome.follow(scrollX)
+        pages.forEach { (index, page) ->
+            val left = index * w - pageScroll
+            page.view.layout(left, 0, left + w, b - t)
+        }
+        if (changed && settle == null && mode != Mode.HORIZONTAL) scrollPages(currentIndex * w)
     }
 
-    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
-        super.onScrollChanged(l, t, oldl, oldt)
-        chrome.follow(l)
+    /** Moves every page by the change; the pager and its heading stay put. */
+    private fun scrollPages(x: Int) {
+        val delta = x - pageScroll
+        if (delta == 0) return
+        pageScroll = x
+        pages.values.forEach { it.view.offsetLeftAndRight(-delta) }
+        invalidate() // the arrows fade with the scroll
+        // What a real scroll reports: accessibility's TYPE_VIEW_SCROLLED and scroll listeners (the view stays at 0).
+        onScrollChanged(x, 0, x - delta, 0)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -458,7 +476,7 @@ class SwipePager(
         downX = event.x
         downY = event.y
         downRawY = event.rawY
-        dragStartScroll = scrollX
+        dragStartScroll = pageScroll
         mode = Mode.NONE
         touching = true
         caught = false
@@ -492,7 +510,7 @@ class SwipePager(
         val atEnd = currentIndex >= count - 1 && offset > 0
         if (atStart || atEnd) offset /= EDGE_RESISTANCE
         offset = offset.coerceIn(-pageWidth.toFloat(), pageWidth.toFloat())
-        scrollTo(base + offset.roundToInt(), 0)
+        scrollPages(base + offset.roundToInt())
     }
 
     private fun release(event: MotionEvent) {
@@ -526,7 +544,7 @@ class SwipePager(
 
     /** Past a third of the width, or flung the same way fast enough: the next page that way; else this one. */
     private fun releaseTarget(vx: Float): Int {
-        val offset = scrollX - currentIndex * pageWidth
+        val offset = pageScroll - currentIndex * pageWidth
         val target =
             when {
                 offset > pageWidth / PAGE_FRACTION || (vx < -minFling && offset > 0) -> currentIndex + 1
@@ -547,7 +565,7 @@ class SwipePager(
             updateActive(animateChrome = userChange)
         }
         val to = currentIndex * pageWidth
-        val from = scrollX
+        val from = pageScroll
         if (userChange) onPageSelected(currentIndex)
         if (from == to) {
             notifyIfIdle()
@@ -560,7 +578,7 @@ class SwipePager(
         val animator = ValueAnimator.ofInt(from, to)
         animator.duration = duration
         animator.interpolator = DecelerateInterpolator()
-        animator.addUpdateListener { scrollTo(it.animatedValue as Int, 0) }
+        animator.addUpdateListener { scrollPages(it.animatedValue as Int) }
         animator.addListener(
             object : AnimatorListenerAdapter() {
                 private var canceled = false
@@ -572,7 +590,7 @@ class SwipePager(
                 override fun onAnimationEnd(animation: Animator) {
                     if (settle !== animation) return
                     settle = null
-                    if (!canceled) scrollTo(to, 0)
+                    if (!canceled) scrollPages(to)
                     notifyIfIdle()
                 }
             },
@@ -603,7 +621,7 @@ class SwipePager(
     }
 
     private fun abortGesture() {
-        if (mode == Mode.HORIZONTAL) scrollTo(currentIndex * pageWidth, 0)
+        if (mode == Mode.HORIZONTAL) scrollPages(currentIndex * pageWidth)
         val wasVertical = mode == Mode.VERTICAL
         endTracking()
         if (touching) mode = Mode.DROPPED
