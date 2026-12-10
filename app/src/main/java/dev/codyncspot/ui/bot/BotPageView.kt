@@ -17,16 +17,14 @@ import dev.codyncspot.ui.common.BotAvatarFactory
 import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.common.BotDotIndicator
 import dev.codyncspot.ui.common.SpotType
-import dev.codyncspot.ui.common.StateNoticeView
 import dev.codyncspot.ui.common.StatusLabel
 import dev.codyncspot.ui.common.StatusLabelFactory
-import kotlin.math.ceil
 import kotlin.math.min
 
 /**
  * One bot, full screen (#52): a moderately sized character, its name and notification dot, with its computer
- * heading and connection notice above. The character has a firm size cap at either system font scale
- * together; every row is as wide as the circle at its height ([RoundViewport]). The status shows through the
+ * heading and a fixed warning slot above. Connection details live in the overview selector and accessibility.
+ * The character has a firm size cap; rows follow the circle at their height ([RoundViewport]). Status shows through the
  * character's own look, motion and badge and the dot, never as words on screen (owner, 2026-12-09); the words are
  * in [getContentDescription].
  *
@@ -51,19 +49,10 @@ class BotPageView(
     val fixedChrome: View get() = header
     internal val header = BotHostHeaderView(context)
     internal val hostView: TextView get() = header.name
-    internal val noteView = StateNoticeView(context).apply {
-        exposesAccessibility = false
-        setTextColor(context.getColor(R.color.spot_text))
-        gravity = Gravity.CENTER_HORIZONTAL
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-        SpotType.apply(this, SpotType.Role.BODY)
-        // Keep the complete two-line band even when the notice clears; a larger character must not jump on reconnect.
-        minimumHeight = maxOf(
-            lineHeight * maxLines,
-            ceil(paint.fontMetrics.descent - paint.fontMetrics.ascent).toInt() + (maxLines - 1) * lineHeight,
-        )
-    }
+
+    /** Full connection semantics for the page's accessible description; never a reserved layout band. */
+    internal var connectionNote: String? = null
+        private set
     internal val texts = BotPageText(context, clock)
     internal var viewport = RoundViewport.DEFAULT
         private set
@@ -78,11 +67,10 @@ class BotPageView(
     init {
         setBackgroundColor(context.getColor(R.color.spot_background))
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        for (child in listOf(avatar.view, dot.view, nameView, header, noteView)) {
+        for (child in listOf(avatar.view, dot.view, nameView, header)) {
             child.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(child)
         }
-        noteView.visibility = INVISIBLE
     }
 
     /** Show [bot] of [host]. Always rebinds the character, so a group shows its members' latest looks. */
@@ -101,10 +89,7 @@ class BotPageView(
         nameView.text = bot.name
         val lines = texts.lines(host)
         header.bind(host)
-        noteView.show(host.host.id, host.link to host.rosterReady, lines.note)
-        noteView.setTextColor(
-            context.getColor(if (link == HostLink.Offline) R.color.spot_text_secondary else R.color.spot_text),
-        )
+        connectionNote = lines.note
         val old = link == HostLink.Offline
         avatar.view.alpha = if (old) OLD_ALPHA else 1f
         nameView.setTextColor(context.getColor(if (old) R.color.spot_text_disabled else R.color.spot_text))
@@ -114,7 +99,7 @@ class BotPageView(
                 statusLabel.view.contentDescription?.toString(),
                 dot.view.contentDescription?.toString(),
                 lines.host,
-                lines.note?.replace('\n', '，'),
+                connectionNote?.replace('\n', '，'),
             ).filter { it.isNotEmpty() }.joinToString(SEPARATOR)
         updateMotion()
         requestLayout()
@@ -146,7 +131,6 @@ class BotPageView(
         val live = active && link == HostLink.Connected && rosterReady
         avatar.setAnimating(live)
         dot.setAnimating(live)
-        noteView.setAnimating(active)
     }
 
     override fun onMeasure(
@@ -157,8 +141,7 @@ class BotPageView(
         val frame = (2 * viewport.radius).toInt()
         setMeasuredDimension(resolveSize(frame, widthMeasureSpec), resolveSize(frame, heightMeasureSpec))
         placed.clear()
-        var headingBottom = placeHeading(header, HEADER_TOP_PX)
-        if (noteView.visibility != GONE) headingBottom = placeHeading(noteView, headingBottom + NOTICE_GAP_PX)
+        val headingBottom = placeHeading(header, HEADER_TOP_PX)
         val box = fitCharacter(headingBottom)
         if (box.size != characterSize && box.size > 0) avatar.setSizePx(box.size)
         characterSize = box.size
@@ -177,7 +160,7 @@ class BotPageView(
         )
         var size = min(CHARACTER_CAP_PX, (viewport.radius * 2).toInt())
 
-        // The larger character may sit below the page centre to clear the fixed heading/notice band.
+        // The larger character may sit below the page centre only to clear its fixed heading.
         fun centre(sizePx: Int) = maxOf(measuredHeight / 2f, headingBottom + CHARACTER_GAP_PX + sizePx / 2f)
 
         var centreY = centre(size)
@@ -335,7 +318,6 @@ class BotPageView(
 
         // Design 2c's 12 px, less half of how much taller the name's box is here (37 px at 25 sp) than its 32 px line.
         const val CHARACTER_GAP_PX = 10f
-        const val NOTICE_GAP_PX = 6f
         const val DOT_GAP_PX = 8
 
         /** Old data (host unreachable) is dimmed, still readable; the dot keeps its colour (3:1 contrast). */

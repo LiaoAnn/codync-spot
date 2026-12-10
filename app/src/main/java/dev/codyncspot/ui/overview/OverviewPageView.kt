@@ -23,7 +23,10 @@ import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.common.SpotType
 import dev.codyncspot.ui.common.StateNoticeView
 import dev.codyncspot.ui.common.StatusLabelFactory
+import dev.codyncspot.ui.hostselector.selectorHealthDetails
 import dev.codyncspot.ui.hostselector.selectorHealthText
+import dev.codyncspot.ui.hostselector.selectorHostLabel
+import dev.codyncspot.ui.hostselector.selectorNeedsAttention
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -58,10 +61,14 @@ class OverviewPageView(
     fun bind(page: OverviewGridPage, health: HostHealthSummary) {
         this.page = null
         mixedPage = page
+        val scopedHosts = health.hosts.filter {
+            page.scope == HostFilter.All || (page.scope as HostFilter.Single).hostId == it.host.id
+        }
+        val problems = scopedHosts.filter { selectorNeedsAttention(it) }
         header.cancelPress()
         header.clearAccessibilityAction()
         header.selectorMode = true
-        header.setOnClickListener { onHostSelectorRequested(null) }
+        header.setOnClickListener { onHostSelectorRequested(problems.firstOrNull()?.host?.id) }
         val title = when (val scope = page.scope) {
             HostFilter.All -> context.getString(R.string.selector_all)
             is HostFilter.Single -> health.hosts.find { it.host.id == scope.hostId }?.host?.name
@@ -71,7 +78,14 @@ class OverviewPageView(
         if (header.name.text.toString() != title) header.name.text = title
         val selectedId = (page.scope as? HostFilter.Single)?.hostId
         header.icon.setDevice(health.hosts.find { it.host.id == selectedId }?.host?.device)
-        header.contentDescription = header.name.text
+        header.warning.setWarning(problems.isNotEmpty())
+        val description = (
+            listOf(header.name.text.toString()) + problems.map {
+                val label = selectorHostLabel(context, it, health.hosts)
+                label + "，" + selectorHealthDetails(context, it).replace('\n', '，')
+            }
+            ).joinToString("，")
+        if (header.contentDescription?.toString() != description) header.contentDescription = description
         messageTitle.visibility = GONE
         messageBody.visibility = GONE
         val items = page.slots.filterNotNull()
@@ -89,18 +103,15 @@ class OverviewPageView(
                 HostNote.Bots(line, !item.isFresh, !item.isFresh),
             )
         }
-        val problems = health.hosts.filter { it.link != HostLink.Connected || !it.rosterReady }
-        var nextNotice = if (problems.isEmpty()) {
-            if (items.isEmpty()) context.getString(R.string.selector_empty) else ""
-        } else {
-            context.getString(R.string.selector_attention, problems.size, selectorHealthText(context, problems.first()))
+        // Connection details live in the selector. This node never occupies or receives input in mixed mode.
+        notice.setAnimating(false)
+        notice.show(page.scope, Unit, null)
+        if (notice.parent === this) removeView(notice)
+        notice.setOnClickListener(null)
+        notice.isClickable = false
+        if (items.isEmpty()) {
+            messageTitle.show(page.scope, Unit, context.getString(R.string.selector_empty))
         }
-        if (items.isEmpty() && problems.isNotEmpty()) {
-            nextNotice = context.getString(R.string.selector_empty) + "\n" + nextNotice
-        }
-        notice.show(page.scope, health.hosts.map { Triple(it.host.id, it.link, it.rosterReady) }, nextNotice)
-        notice.setOnClickListener { onHostSelectorRequested(problems.firstOrNull()?.host?.id) }
-        notice.isClickable = problems.isNotEmpty()
         applyMotion()
         requestLayout()
         invalidate()
@@ -112,7 +123,7 @@ class OverviewPageView(
 
     private var mixedPage: OverviewGridPage? = null
 
-    /** Header sends null; health notice focuses the first affected host. No forget action in mixed mode. */
+    /** Header focuses the first affected host, or the selected scope when healthy. Forget stays in the selector. */
     var onHostSelectorRequested: (HostId?) -> Unit = {}
 
     private val texts = OverviewTexts(context, clock)
@@ -136,7 +147,6 @@ class OverviewPageView(
     init {
         setBackgroundColor(context.getColor(R.color.spot_background))
         addView(header)
-        addView(notice)
         addView(messageTitle)
         addView(messageBody)
         header.onLongPress = { page?.let { onHostLongPressed(it.host.host.id) } }
@@ -157,6 +167,7 @@ class OverviewPageView(
 
     /** Show [page]. Every bot is bound again, even an equal one, so a group's members are re-read (#16 resolver). */
     fun bind(page: OverviewPage) {
+        if (notice.parent == null) addView(notice, 1)
         // The shell's action belongs to one host: never let it run on another host's page (#18 sets it again).
         if (this.page?.host?.host?.id != page.host.host.id) header.clearAccessibilityAction()
         mixedPage = null
@@ -256,7 +267,7 @@ class OverviewPageView(
     }
 
     private fun applyMotion() {
-        notice.setAnimating(active)
+        notice.setAnimating(active && mixedPage == null)
         messageTitle.setAnimating(active)
         messageBody.setAnimating(active)
         val mixed = mixedPage
@@ -328,23 +339,16 @@ class OverviewPageView(
         header.measure(exactly(width), exactly(max(MIN_TOUCH, (headerBottom + HEADER_PAD).toInt())))
         noticeTop = headerBottom + HEADER_PAD
         notice.maxLines = if (mixedPage == null && cells.isNotEmpty()) 1 else NOTICE_LINES
-        // Reserve the same complete two-line band even while hidden. At larger system fonts its real first-line
-        // metrics exceed the requested line pitch, so 2 * lineHeight alone would still overlap the first row.
-        val noticeBand = maxOf(
-            MIN_TOUCH,
-            ceil(notice.paint.fontMetrics.descent - notice.paint.fontMetrics.ascent).toInt() +
-                (NOTICE_LINES - 1) * notice.lineHeight,
-        )
-        notice.minimumHeight = if (mixedPage != null) noticeBand else notice.lineHeight
+        notice.minimumHeight = if (mixedPage != null) 0 else notice.lineHeight
         var top = noticeTop
-        if (notice.visibility != GONE) {
+        if (mixedPage == null && notice.visibility != GONE) {
             measureCentred(notice, top, v)
             if (mixedPage == null) top += notice.measuredHeight + HEADER_PAD
         }
         val fontGrowth = ((resources.configuration.fontScale - 1f) / LARGE_FONT_GROWTH).coerceIn(0f, 1f)
         contentTop = top + HEADER_PAD + NORMAL_HEADER_EXTRA + LARGE_FONT_HEADER_EXTRA * fontGrowth
         if (mixedPage != null) {
-            contentTop = headerBottom + noticeBand + HEADER_PAD
+            contentTop = headerBottom + MIN_HEADER_GAP
         } else {
             // The existing gap is a single status line; retain it even when the notice clears.
             // Do not add a second band above the cached grid, especially at system font scale 1.3.
@@ -409,7 +413,7 @@ class OverviewPageView(
 
     private fun measureCells(v: RoundViewport) {
         val labelHeight = cells.maxOf { it.measureLabel() }
-        // Keep the complete notice band in every state: cached cells never jump when a host reconnects.
+        // Health is a fixed header slot, so every state uses the same compact grid.
         // Its nominal bottom is independent of indicator width/height; even numeric pagination cannot resize cells.
         val gridViewport = if (mixedPage != null) {
             v.copy(contentBottom = measuredHeight - GRID_BOTTOM_CLEARANCE)
@@ -450,7 +454,7 @@ class OverviewPageView(
         b: Int,
     ) {
         header.layout(0, 0, header.measuredWidth, header.measuredHeight)
-        if (notice.visibility != GONE) place(notice, anchorX, noticeTop)
+        if (notice.parent === this && notice.visibility != GONE) place(notice, anchorX, noticeTop)
         if (messageTitle.visibility != GONE) {
             place(messageTitle, anchorX, messageTop)
             if (messageBody.visibility != GONE) {
@@ -485,9 +489,10 @@ class OverviewPageView(
         const val MIN_TOUCH = 64
 
         // A nominal grid bottom also applies when the page indicator hides: sparse grids keep identical slots.
-        const val GRID_BOTTOM_CLEARANCE = 67f
+        const val GRID_BOTTOM_CLEARANCE = 73f
+        const val MIN_HEADER_GAP = 16f
 
-        // Accessibility fallback for the fixed two-line notice at fontScale 1.3; text keeps its real size.
+        // Accessibility fallback for large labels; text keeps its real system size.
         const val MIXED_MIN_AVATAR = 72
         const val HEADER_PAD = 3f
         const val LARGE_FONT_GROWTH = 0.3f

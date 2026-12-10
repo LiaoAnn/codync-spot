@@ -62,7 +62,7 @@ class MixedOverviewTest {
         val view = page()
         view.bind(OverviewGridPage(HostFilter.All, List(4) { null }), HostHealthSummary(listOf(a, b)))
         layout(view)
-        assertTrue(view.notice.text.toString().contains("連不上"))
+        assertTrue(view.header.contentDescription.toString().contains("連不上"))
         var requested = false
         view.onHostSelectorRequested = { requested = true }
         view.header.performClick()

@@ -135,7 +135,7 @@ class StateFeedbackTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun hostNoticeChangesOnceAndCachedSlotsStayPut() {
+    @Test fun hostWarningChangesImmediatelyAndCachedSlotsStayPut() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
         val page = OverviewPageView(
             controller.get(),
@@ -159,15 +159,17 @@ class StateFeedbackTest {
         val top = page.cells[0].top
         bind(HostLink.Offline)
         assertEquals(top, page.cells[0].top)
-        assertTrue("new host semantics receive a short fade", page.notice.alpha < 1f)
-        val opacity = page.notice.alpha
+        assertEquals(View.VISIBLE, page.header.warning.visibility)
+        assertEquals(null, page.notice.parent)
         bind(HostLink.Offline, SpotFixtures.NOW - 1000)
-        assertEquals("last-seen refresh does not finish or replay", opacity, page.notice.alpha)
+        assertEquals(View.VISIBLE, page.header.warning.visibility)
+        assertEquals(top, page.cells[0].top)
         bind(HostLink.Connecting)
-        assertTrue(page.notice.text.isNotEmpty())
+        assertEquals(View.INVISIBLE, page.header.warning.visibility)
+        assertTrue(page.cells[0].contentDescription.toString().contains("正在讀取電腦"))
         assertEquals(top, page.cells[0].top)
         page.setActive(false)
-        assertEquals(1f, page.notice.alpha)
+        assertEquals(null, page.notice.parent)
         controller.pause().stop().destroy()
     }
 
@@ -245,7 +247,7 @@ class StateFeedbackTest {
         )
         val host = SpotFixtures.host(SpotFixtures.mine, SpotFixtures.mineBots, HostLink.Offline)
         page.bind(host.bots[0], host)
-        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.noteView.importantForAccessibility)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, page.header.warning.importantForAccessibility)
         controller.pause().stop().destroy()
     }
 

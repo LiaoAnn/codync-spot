@@ -89,7 +89,7 @@ class BotPageBehaviorTest {
         page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = SpotFixtures.NOW - 600_000L))
         assertEquals("部署小幫手", page.nameView.text.toString())
         assertEquals("我的電腦", page.hostView.text.toString())
-        assertEquals("連不上\n最後更新 12/9 10:32", page.noteView.text.toString())
+        assertEquals("連不上\n最後更新 12/9 10:32", page.connectionNote)
         assertTrue("dimmed", avatar.alpha < 1f)
         // The dot keeps its full colour: dimmed, the coral dot would drop below 3:1 contrast.
         assertEquals(1f, recorders.dot!!.alpha)
@@ -97,25 +97,25 @@ class BotPageBehaviorTest {
         page.bind(ops, mine)
         assertEquals(1f, avatar.alpha)
         assertEquals("我的電腦", page.hostView.text.toString())
-        assertEquals(android.view.View.INVISIBLE, page.noteView.visibility)
+        assertEquals(null, page.connectionNote)
     }
 
     @Test
     fun lastHeardAlwaysHasItsDateSoItNeverGoesStaleAndIsNeverMadeUp() {
         page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = SpotFixtures.NOW - 12 * 3_600_000L))
-        assertEquals("連不上\n最後更新 12/8 22:42", page.noteView.text.toString())
+        assertEquals("連不上\n最後更新 12/8 22:42", page.connectionNote)
         // A host clock ahead of the Spot's never shows an update from the future.
         page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = SpotFixtures.NOW + 3_600_000L))
-        assertEquals("連不上\n最後更新 12/9 10:42", page.noteView.text.toString())
+        assertEquals("連不上\n最後更新 12/9 10:42", page.connectionNote)
         page.bind(ops, mine.copy(link = HostLink.Offline, lastSeenMillis = null))
-        assertEquals("連不上\n尚無更新紀錄", page.noteView.text.toString())
+        assertEquals("連不上\n尚無更新紀錄", page.connectionNote)
     }
 
     @Test
     fun connectingKeepsTheOldBotUndimmed() {
         page.bind(ops, mine.copy(link = HostLink.Connecting))
         assertEquals("部署小幫手", page.nameView.text.toString())
-        assertEquals("連線中…", page.noteView.text.toString())
+        assertEquals("連線中…", page.connectionNote)
         assertEquals(1f, avatar.alpha)
     }
 
@@ -130,7 +130,7 @@ class BotPageBehaviorTest {
         )
         for ((link, words) in cases) {
             page.bind(ops, mine.copy(link = link))
-            assertEquals("$link", words, page.noteView.text.toString())
+            assertEquals("$link", words, page.connectionNote)
             assertEquals("我的電腦", page.hostView.text.toString())
         }
     }

@@ -106,7 +106,6 @@ class TypographyLayoutTest {
         BotPageTestKit.measure(page)
         assertSpot("bot name", page.nameView, 25f)
         assertEquals(32, page.nameView.lineHeight)
-        assertSpot("note", page.noteView, 23f)
         assertSpot("host", page.hostView, 18f)
         val gap = page.nameView.top - page.avatar.view.bottom
         assertEquals("character→name", 10, gap)

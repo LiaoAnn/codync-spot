@@ -106,7 +106,7 @@ class OverviewBalanceTest {
         }
     }
 
-    @Test fun aConnectionProblemKeepsTheSameGridAnd64pxNoticeTarget() {
+    @Test fun aConnectionProblemKeepsTheSameGridWithoutANoticeTarget() {
         val state = SpotFixtures.twoHosts
         withScreen { screen ->
             val original = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
@@ -116,8 +116,8 @@ class OverviewBalanceTest {
             idle(60)
             val page = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
             assertEquals(boxes, page.cells.map { listOf(left(it), top(it), it.width, it.height) })
-            assertTrue(page.notice.height >= 64)
-            assertTrue(top(page.notice) + page.notice.height <= page.cells.minOf { top(it.avatarView) })
+            assertEquals(null, page.notice.parent)
+            assertEquals(View.VISIBLE, page.header.warning.visibility)
         }
     }
 
@@ -175,11 +175,8 @@ class OverviewBalanceTest {
                                 }
                             }
                             val gap = top(screen.indicator) - page.cells.maxOf { top(it.name) + it.name.height }
-                            assertTrue("footer gap $gap at font $scale", gap >= if (scale == 1f) 24 else 1)
-                            assertTrue(
-                                "font $scale notice band ${top(page.notice)}+${page.notice.height}",
-                                page.cells.minOf { top(it.avatarView) } >= top(page.notice) + page.notice.height,
-                            )
+                            assertTrue("footer gap $gap at font $scale", gap >= if (scale == 1f) 41 else 1)
+                            assertEquals(null, page.notice.parent)
                             assertTrue(
                                 page.cells.minOf {
                                     top(it.avatarView)

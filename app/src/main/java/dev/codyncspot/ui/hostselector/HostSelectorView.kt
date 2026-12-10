@@ -85,8 +85,9 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             val selected = state.selected == filter
             row.isSelected = selected
             (row.getChildAt(0) as TextView).text = (if (selected) "✓ " else "") + name
-            if (host != null) (row.getChildAt(1) as TextView).text = selectorHealthText(context, host)
-            row.contentDescription = unique + if (host == null) "" else "，" + selectorHealthText(context, host)
+            val details = host?.let { selectorHealthDetails(context, it) }
+            if (details != null) (row.getChildAt(1) as TextView).text = details
+            row.contentDescription = unique + if (details == null) "" else "，" + details.replace('\n', '，')
             row.setBackgroundColor(if (selected) Color.parseColor("#2A303D") else Color.parseColor("#161A22"))
             row.setOnClickListener {
                 confirmRow(row)
@@ -113,16 +114,21 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     }
 
     private fun uniqueName(state: HostSelectorState, name: String, index: Int): String =
-        if (index > 0 && state.hosts.count { it.host.name == name } > 1) {
-            context.getString(R.string.selector_duplicate, name, index)
-        } else {
-            name
-        }
+        if (index > 0) selectorHostLabel(context, state.hosts[index - 1], state.hosts) else name
 
     private fun createRow(filter: HostFilter, id: HostId?) = SelectorRow(context, id).apply {
         tag = filter
         addView(label(TITLE_SP), wrapLabel())
-        if (id != null) addView(label(BODY_SP), wrapLabel())
+        if (id != null) {
+            addView(
+                label(BODY_SP).apply {
+                    isSingleLine = false
+                    maxLines = 2
+                    minLines = 2
+                },
+                wrapLabel(),
+            )
+        }
     }
 
     private fun wrapLabel() = android.widget.LinearLayout.LayoutParams(
@@ -377,16 +383,16 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     private companion object {
         const val OPEN_MILLIS = 180L
         const val CLOSE_MILLIS = 120L
-        const val MENU_TOP = 100
+        const val MENU_TOP = 80
         const val TITLE_SP = 24f
         const val BODY_SP = 20f
         const val EDGE = 4
         const val MAX_WIDTH = 340
         const val MAX_ROWS = 3
         const val LARGE_FONT_THRESHOLD = 1.1f
-        const val LARGE_ROW_HEIGHT = 104
-        const val ROW_HEIGHT = 84
-        const val LIST_BOTTOM = 388f
+        const val LARGE_ROW_HEIGHT = 132
+        const val ROW_HEIGHT = 104
+        const val LIST_BOTTOM = 400f
         const val HINT_GAP = 8
         const val HINT_HEIGHT = 32
     }

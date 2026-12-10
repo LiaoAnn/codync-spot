@@ -122,9 +122,11 @@ class BotPageLayoutTest {
         )) {
             val page = page(longBot, longHost.copy(link = link, lastSeenMillis = SpotFixtures.NOW - 86_400_000L))
             assertFits(page, "$link")
-            assertEquals(View.VISIBLE, page.noteView.visibility)
-            assertTrue(page.noteView.top >= page.header.bottom)
-            assertTrue(page.noteView.bottom <= page.avatar.view.top)
+            assertEquals(
+                if (link == HostLink.Connecting) View.INVISIBLE else View.VISIBLE,
+                page.header.warning.visibility,
+            )
+            assertTrue(!page.connectionNote.isNullOrEmpty())
         }
     }
 
@@ -171,9 +173,9 @@ class BotPageLayoutTest {
             measure(page)
             assertFits(page, "bottom $bottom")
             // "最後更新 M/d HH:mm" still reads in full on one line.
-            assertEquals("bottom $bottom", 2, page.noteView.layout.lineCount)
-            assertEquals("bottom $bottom", 0, page.noteView.layout.getEllipsisCount(1))
-            assertTrue("bottom $bottom: lowest row at ${page.noteView.bottom}", page.noteView.bottom <= 450)
+            assertTrue(page.connectionNote.toString().contains("最後更新"))
+            assertTrue(page.contentDescription.toString().contains("最後更新"))
+            assertTrue("bottom $bottom: name stays above footer", page.nameView.bottom <= 450)
         }
     }
 

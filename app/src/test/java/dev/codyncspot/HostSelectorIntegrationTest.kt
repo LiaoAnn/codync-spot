@@ -224,7 +224,7 @@ class HostSelectorIntegrationTest {
         assertEquals(View.GONE, screen.indicator.visibility)
     }
 
-    @Test fun healthNoticeRevealsAnUncachedHostWithoutChangingAllScope() {
+    @Test fun headerWarningRevealsAnUncachedHostWithoutChangingAllScope() {
         val target = SpotFixtures.work.copy(id = HostId("uncached-target"), name = "離線目標")
         val extra = SpotFixtures.mine.copy(id = HostId("healthy-extra"), name = "另一台")
         val state = SpotFixtures.twoHosts.copy(
@@ -241,7 +241,8 @@ class HostSelectorIntegrationTest {
         )
         val screen = shown(state).screen
         val page = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
-        assertTrue(page.notice.performClick())
+        assertEquals(View.VISIBLE, page.header.warning.visibility)
+        assertTrue(page.header.performClick())
         idle(60)
         assertTrue(screen.selectorOpen)
         assertEquals(View.VISIBLE, menu(screen).rows.last().visibility)
