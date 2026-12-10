@@ -15,7 +15,6 @@ import dev.codyncspot.model.HostHealthSummary
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostSnapshot
 import dev.codyncspot.model.OverviewGridPage
-import dev.codyncspot.model.OverviewPage
 import dev.codyncspot.model.SpotState
 import dev.codyncspot.pairing.AdbPairingInbox
 import dev.codyncspot.protocol.CryptoWarmup
@@ -132,8 +131,6 @@ private class OverviewAdapter(override val view: OverviewPageView) : ShellOvervi
         set(value) { view.onHostLongPressed = value }
 
     override fun setPagePosition(index: Int, count: Int) = view.setPagePosition(index, count)
-
-    override fun bind(page: OverviewPage) = view.bind(page)
 
     override fun bind(page: OverviewGridPage, health: HostHealthSummary) = view.bind(page, health)
 
