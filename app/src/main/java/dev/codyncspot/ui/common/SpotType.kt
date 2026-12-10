@@ -3,12 +3,14 @@ package dev.codyncspot.ui.common
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
+import android.graphics.fonts.FontStyle
 import android.graphics.fonts.SystemFonts
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.LineHeightSpan
 import android.util.TypedValue
 import android.widget.TextView
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -28,6 +30,7 @@ object SpotType {
     const val WEIGHT = 400
     const val TC_TTC_INDEX = 3
     private const val FILE = "NotoSansCJK-Regular.ttc"
+    private const val SYSTEM_FONTS = "/system/fonts"
 
     // Design 2c (#68), in sp. Line pitches are the study's CSS line boxes.
     private const val HOST_SP = 20f
@@ -80,6 +83,20 @@ object SpotType {
     fun choose(candidates: List<Candidate>): Candidate? =
         candidates.firstOrNull { it.fileName == FILE && it.ttcIndex == TC_TTC_INDEX && it.weight == WEIGHT }
 
+    /**
+     * The same face straight from its file in [dir] (#82): one file opened instead of every system font parsed, which
+     * on the Spot is what the first frame would otherwise wait for. Null when the file isn't there.
+     */
+    fun directFont(dir: File = File(SYSTEM_FONTS)): Font? {
+        val file = File(dir, FILE)
+        if (!file.isFile) return null
+        return runCatching {
+            Font.Builder(
+                file,
+            ).setTtcIndex(TC_TTC_INDEX).setWeight(WEIGHT).setSlant(FontStyle.FONT_SLANT_UPRIGHT).build()
+        }.getOrNull()
+    }
+
     /** The system's Noto Sans CJK TC Regular font, or null when this system has none. */
     fun systemFont(): Font? {
         val fonts = runCatching { SystemFonts.getAvailableFonts() }.getOrNull() ?: return null
@@ -103,7 +120,7 @@ object SpotType {
     private val face: Typeface by lazy {
         lookups++
         lookupThread = Thread.currentThread()
-        val font = systemFont()
+        val font = directFont() ?: systemFont()
         val built =
             font?.let {
                 runCatching {

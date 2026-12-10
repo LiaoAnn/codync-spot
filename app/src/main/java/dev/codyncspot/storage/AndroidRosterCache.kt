@@ -31,11 +31,12 @@ class AndroidRosterCache internal constructor(
             RosterCacheJson.decode(bytes) ?: emptyMap<HostId, CachedRoster>().also { file.delete() }
         }
 
+    @Suppress("TooGenericExceptionCaught") // Best effort: a failed write must never stop later ones.
     override fun save(rosters: Map<HostId, CachedRoster>) {
         synchronized(lock) {
             try {
                 if (rosters.isEmpty()) file.delete() else file.write(RosterCacheJson.encode(rosters))
-            } catch (_: IOException) {
+            } catch (_: Exception) {
                 // Best effort: the next launch just waits for the live roster.
             }
         }

@@ -62,6 +62,8 @@ class DirectConnectorTest {
         val connector = DirectConnector(FakeDialer(urls.associateWith { host }), timing)
         val session = async { connector.connectTo(host, urls, backgroundScope) }
         val sides = listOf(host.accept(), host.accept())
+        // One handshake at a time (#82): past the grace, both addresses are handshaking.
+        advanceTimeBy(timing.handshakeGraceMillis + 1)
         sides.forEach { it.handshake() }
         val won = session.await()
         runCurrent()

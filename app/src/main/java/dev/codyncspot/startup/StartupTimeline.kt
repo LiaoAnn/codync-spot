@@ -23,6 +23,7 @@ class StartupTimeline(
     private val milestones = ConcurrentHashMap<Milestone, Long>()
     private val steps = ConcurrentHashMap<Step, String>()
     private val counts = ConcurrentHashMap<String, Int>()
+    private val details = LinkedHashMap<String, String>()
     private val reported = AtomicBoolean(false)
 
     /** The points the summary names, in its order. */
@@ -71,6 +72,7 @@ class StartupTimeline(
         milestones.clear()
         steps.clear()
         counts.clear()
+        synchronized(details) { details.clear() }
         reported.set(false)
     }
 
@@ -80,6 +82,17 @@ class StartupTimeline(
     }
 
     fun has(milestone: Milestone): Boolean = milestones.containsKey(milestone)
+
+    /** Milliseconds since this launch began. */
+    fun sinceStart(): Long = nowMillis() - base
+
+    /** A named number for the summary's tail (per-computer connection steps), the first value only, in order. */
+    fun detail(
+        key: String,
+        value: String,
+    ) {
+        synchronized(details) { details.putIfAbsent(key, value) }
+    }
 
     fun count(
         name: String,
@@ -111,6 +124,9 @@ class StartupTimeline(
                 append(' ').append(m.label).append('=').append(milestones[m]?.let { "${it}ms" } ?: "-")
             }
             Step.entries.forEach { s -> steps[s]?.let { append(' ').append(s.label).append('=').append(it) } }
+            synchronized(
+                details,
+            ) { details.forEach { (key, value) -> append(' ').append(key).append('=').append(value) } }
         }
 
     /** Logs [summary] once per launch; true if this call logged it. */

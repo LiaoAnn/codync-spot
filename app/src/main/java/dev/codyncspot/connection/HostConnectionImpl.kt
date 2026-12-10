@@ -41,6 +41,7 @@ import kotlin.coroutines.CoroutineContext
  * Makes one independent [HostConnection] per paired host: each its own [Roster], [ReconnectPolicy], coroutines,
  * socket and timers. [dialer] may be shared (one OkHttp client): stopping a connection never shuts it down.
  */
+@Suppress("LongParameterList") // Every dependency is injected for tests; SpotApp passes clock, dialer and events.
 class HostConnectionFactoryImpl(
     private val clock: Clock,
     private val dialer: SocketDialer = OkHttpSocketDialer(),
@@ -48,6 +49,7 @@ class HostConnectionFactoryImpl(
     private val reconnectFactory: () -> ReconnectPolicy = { ReconnectPolicyImpl(clock) },
     private val context: CoroutineContext = Dispatchers.IO,
     private val timing: ConnectionTiming = ConnectionTiming(),
+    private val events: (HostId) -> ConnectionEvents = { ConnectionEvents.NONE },
 ) : HostConnectionFactory {
     override fun create(
         host: PairedHost,
@@ -61,6 +63,7 @@ class HostConnectionFactoryImpl(
             DirectConnector(dialer, timing),
             clock,
             context,
+            events(host.id),
         )
 }
 
@@ -78,6 +81,7 @@ internal class HostConnectionImpl(
     private val connector: DirectConnector,
     private val clock: Clock,
     private val context: CoroutineContext,
+    private val events: ConnectionEvents = ConnectionEvents.NONE,
 ) : HostConnection {
     private val lock = Any()
     private val flow = MutableStateFlow(
@@ -156,7 +160,14 @@ internal class HostConnectionImpl(
         try {
             coroutineScope {
                 val session = try {
-                    connector.connect(target, deviceKey, pair = false, scope = this) { seen(gen) }
+                    connector.connect(
+                        target,
+                        deviceKey,
+                        pair = false,
+                        scope = this,
+                        onReceived = { seen(gen) },
+                        events = events,
+                    )
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: Exception) {
@@ -204,6 +215,7 @@ internal class HostConnectionImpl(
         if (hello.text("computerId") != host.id.computerId) {
             throw ProtocolException(ProtocolException.Kind.IdentityChanged, "Another computer answered")
         }
+        events.helloAnswered()
         update(gen) {
             it.copy(
                 host = HostRef(
@@ -233,7 +245,10 @@ internal class HostConnectionImpl(
         for (event in subscription.events) {
             when (val result = roster.apply(event)) {
                 RosterResult.Loading -> update(gen) { it.copy(rosterReady = false) }
-                is RosterResult.Ready -> update(gen) { it.copy(bots = result.bots, rosterReady = true) }
+                is RosterResult.Ready -> {
+                    events.rosterReady()
+                    update(gen) { it.copy(bots = result.bots, rosterReady = true) }
+                }
                 RosterResult.ResyncRequested -> return true
             }
         }

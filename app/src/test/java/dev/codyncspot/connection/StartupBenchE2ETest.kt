@@ -1,18 +1,20 @@
 package dev.codyncspot.connection
 
+import dev.codyncspot.data.CachedRoster
 import dev.codyncspot.data.CredentialStore
 import dev.codyncspot.data.PairResult
 import dev.codyncspot.data.PairedHost
+import dev.codyncspot.data.RosterCache
 import dev.codyncspot.data.SpotRepository
 import dev.codyncspot.data.SystemClock
 import dev.codyncspot.fake.FakePairingInbox
 import dev.codyncspot.fake.InMemoryCredentialStore
+import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostLink
 import dev.codyncspot.model.PairingState
 import dev.codyncspot.model.SpotState
 import dev.codyncspot.protocol.DeviceKey
 import dev.codyncspot.spot.SpotRepositoryImpl
-import dev.codyncspot.storage.AndroidRosterCache
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -182,11 +184,22 @@ class StartupBenchE2ETest {
             PairerImpl(),
             FakePairingInbox(),
             SystemClock,
-            rosterCache = AndroidRosterCache(cacheDir),
+            rosterCache = cache,
             background = Dispatchers.IO,
         )
 
-    private val cacheDir = kotlin.io.path.createTempDirectory("roster-cache").toFile()
+    // In memory: the file format uses Android's org.json, which this plain JVM test doesn't have
+    // (AndroidRosterCacheTest covers the file under Robolectric). Measured here: the startup path, not the file read.
+    private val cache =
+        object : RosterCache {
+            @Volatile var saved: Map<HostId, CachedRoster> = emptyMap()
+
+            override fun load() = saved
+
+            override fun save(rosters: Map<HostId, CachedRoster>) {
+                saved = rosters
+            }
+        }
 
     private inline fun timed(block: () -> Unit): Double {
         val t = System.nanoTime()

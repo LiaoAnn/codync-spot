@@ -20,6 +20,7 @@ import dev.codyncspot.model.SpotState
 import dev.codyncspot.pairing.AdbPairingInbox
 import dev.codyncspot.protocol.CryptoWarmup
 import dev.codyncspot.spot.SpotRepositoryImpl
+import dev.codyncspot.startup.HostStartupEvents
 import dev.codyncspot.startup.StartupReporter
 import dev.codyncspot.startup.StartupTimeline
 import dev.codyncspot.storage.AndroidCredentialStore
@@ -61,7 +62,7 @@ open class SpotApp : Application() {
     open val repository: SpotRepository by lazy {
         SpotRepositoryImpl(
             AndroidCredentialStore(this),
-            HostConnectionFactoryImpl(clock, dialer),
+            HostConnectionFactoryImpl(clock, dialer, events = HostStartupEvents(startup)::forHost),
             PairerImpl(dialer, clock),
             pairingInbox,
             clock,

@@ -7,18 +7,22 @@ import dev.codyncspot.model.AvatarShape
 import dev.codyncspot.model.BotDot
 import dev.codyncspot.model.BotStatus
 import dev.codyncspot.model.HostId
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
 /** #82: the saved rosters hold display data only, survive a round trip and never break a launch. */
+// Robolectric: the format uses the platform's org.json.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], manifest = Config.NONE)
 class AndroidRosterCacheTest {
     @get:Rule
     val temporary = TemporaryFolder()
@@ -55,14 +59,14 @@ class AndroidRosterCacheTest {
 
     @Test
     fun storesOnlyTheAllowlistedDisplayFields() {
-        val root = Json.parseToJsonElement(RosterCacheJson.encode(rosters).toString(Charsets.UTF_8)) as JsonObject
-        assertEquals(setOf("version", "hosts"), root.keys)
-        val host = (root.getValue("hosts") as JsonArray)[0] as JsonObject
-        assertEquals(setOf("computerId", "lastSeenMillis", "bots"), host.keys)
-        val bot = (host.getValue("bots") as JsonArray)[0] as JsonObject
+        val root = JSONObject(RosterCacheJson.encode(rosters).toString(Charsets.UTF_8))
+        assertEquals(setOf("version", "hosts"), root.keys().asSequence().toSet())
+        val host = root.getJSONArray("hosts").getJSONObject(0)
+        assertEquals(setOf("computerId", "lastSeenMillis", "bots"), host.keys().asSequence().toSet())
+        val bot = host.getJSONArray("bots").getJSONObject(0)
         assertEquals(
             setOf("id", "name", "status", "dot", "shape", "color", "group", "members", "lead", "pinned", "position"),
-            bot.keys,
+            bot.keys().asSequence().toSet(),
         )
     }
 
