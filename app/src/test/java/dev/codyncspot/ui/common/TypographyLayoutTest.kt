@@ -58,12 +58,12 @@ class TypographyLayoutTest {
     }
 
     @Test
-    fun overviewNamesAreRegular23AndHeaderIs20() {
+    fun overviewNamesAreRegular23AndComputerHeaderIs18() {
         val page = overview()
         assertEquals(4, page.cells.size)
         page.cells.forEach { assertSpot("name ${it.name.text}", it.name, 23f) }
         assertEquals(listOf("Code Review", "CI 看門狗"), page.cells.take(2).map { it.name.text.toString() })
-        assertSpot("host", page.headerName, 20f)
+        assertSpot("host", page.headerName, 18f)
         assertSpot("page number", page.headerPage, 20f)
     }
 
@@ -107,7 +107,7 @@ class TypographyLayoutTest {
         assertSpot("bot name", page.nameView, 25f)
         assertEquals(32, page.nameView.lineHeight)
         assertSpot("note", page.noteView, 23f)
-        assertSpot("host", page.hostView, 20f)
+        assertSpot("host", page.hostView, 18f)
         val gap = page.nameView.top - page.avatar.view.bottom
         assertEquals("character→name", 10, gap)
     }

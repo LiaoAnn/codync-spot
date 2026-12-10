@@ -20,6 +20,7 @@ import dev.codyncspot.ui.common.SpotType
 import dev.codyncspot.ui.common.StateNoticeView
 import dev.codyncspot.ui.common.StatusLabel
 import dev.codyncspot.ui.common.StatusLabelFactory
+import kotlin.math.ceil
 import kotlin.math.min
 
 /**
@@ -57,7 +58,11 @@ class BotPageView(
         maxLines = 2
         ellipsize = TextUtils.TruncateAt.END
         SpotType.apply(this, SpotType.Role.BODY)
-        minimumHeight = lineHeight * maxLines
+        // Keep the complete two-line band even when the notice clears; a larger character must not jump on reconnect.
+        minimumHeight = maxOf(
+            lineHeight * maxLines,
+            ceil(paint.fontMetrics.descent - paint.fontMetrics.ascent).toInt() + (maxLines - 1) * lineHeight,
+        )
     }
     internal val texts = BotPageText(context, clock)
     internal var viewport = RoundViewport.DEFAULT
@@ -154,26 +159,45 @@ class BotPageView(
         placed.clear()
         var headingBottom = placeHeading(header, HEADER_TOP_PX)
         if (noteView.visibility != GONE) headingBottom = placeHeading(noteView, headingBottom + NOTICE_GAP_PX)
-        val centreY = measuredHeight / 2f
-        var size = min(CHARACTER_CAP_PX, (viewport.radius * 2).toInt())
-        var top = centreY - size / 2f
-        var nameBottom = nameBelow(centreY + size / 2f + CHARACTER_GAP_PX)
-        while (size > 0) {
-            val clearsHeading = top >= headingBottom + CHARACTER_GAP_PX
-            val fitsCircle = size <= viewport.widthBetween(top, top + size)
-            val clearsFooter = nameBottom <= viewport.lowestRowBottom
-            if (clearsHeading && fitsCircle && clearsFooter) break
-            size -= 2
-            top = centreY - size / 2f
-            nameBottom = nameBelow(centreY + size / 2f + CHARACTER_GAP_PX)
-        }
-        val box = CharacterBox(size, top.toInt())
+        val box = fitCharacter(headingBottom)
         if (box.size != characterSize && box.size > 0) avatar.setSizePx(box.size)
         characterSize = box.size
         val exact = MeasureSpec.makeMeasureSpec(box.size, MeasureSpec.EXACTLY)
         avatar.view.measure(exact, exact)
         val left = Math.round(measuredWidth / 2f - box.size / 2f)
         placed[avatar.view] = Rect(left, box.top, left + box.size, box.top + box.size)
+    }
+
+    /** Fit the unshifted page first, then shrink about that fixed centre for the actual burn-in viewport. */
+    private fun fitCharacter(headingBottom: Float): CharacterBox {
+        val nominal = viewport.copy(
+            centerX = measuredWidth / 2f,
+            centerY = measuredHeight / 2f,
+            contentBottom = viewport.contentBottom + measuredHeight / 2f - viewport.centerY,
+        )
+        var size = min(CHARACTER_CAP_PX, (viewport.radius * 2).toInt())
+
+        // The larger character may sit below the page centre to clear the fixed heading/notice band.
+        fun centre(sizePx: Int) = maxOf(measuredHeight / 2f, headingBottom + CHARACTER_GAP_PX + sizePx / 2f)
+
+        var centreY = centre(size)
+        while (size > 0) {
+            val top = centreY - size / 2f
+            val bottom = nameBelow(centreY + size / 2f + CHARACTER_GAP_PX, nominal)
+            if (size <= nominal.widthBetween(top, top + size) && bottom <= nominal.lowestRowBottom) break
+            size -= 2
+            centreY = centre(size)
+        }
+        // centreY now belongs to the nominal layout. Never recompute it from a viewport-constrained size.
+        var top = centreY - size / 2f
+        var bottom = nameBelow(centreY + size / 2f + CHARACTER_GAP_PX)
+        while (size > 0) {
+            if (size <= viewport.widthBetween(top, top + size) && bottom <= viewport.lowestRowBottom) break
+            size -= 2
+            top = centreY - size / 2f
+            bottom = nameBelow(centreY + size / 2f + CHARACTER_GAP_PX)
+        }
+        return CharacterBox(size, top.toInt())
     }
 
     /** New top chrome stays at its nominal page position; the shifted circle only limits its width. */
@@ -193,31 +217,31 @@ class BotPageView(
     }
 
     /** Measure the name at its actual system scale, then place it just below the capped character. */
-    private fun nameBelow(top: Float): Float {
+    private fun nameBelow(top: Float, circle: RoundViewport = viewport): Float {
         val dotView = dot.view
         val hasDot = true
         if (hasDot) dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         val dotWidth = if (hasDot) dotView.measuredWidth + DOT_GAP_PX else 0
-        var width = viewport.widthBetween(top, top)
+        var width = circle.widthBetween(top, top)
         var height = 0
         repeat(FIT_PASSES) {
             nameView.forceLayout()
             height = measureAtMost(nameView, (width - dotWidth).coerceAtLeast(0))
                 .coerceAtLeast(if (hasDot) dotView.measuredHeight else 0)
-            width = min(width, viewport.widthBetween(top, top + height))
+            width = min(width, circle.widthBetween(top, top + height))
         }
         val bottom = top + height
-        placeName(bottom)
+        placeName(bottom, circle)
         return bottom
     }
 
     /** The name, with the dot before its first line; returns the row's top. */
-    private fun placeName(bottom: Float): Float {
+    private fun placeName(bottom: Float, circle: RoundViewport): Float {
         val dotView = dot.view
         val hasDot = true
         if (hasDot) dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         val dotWidth = if (hasDot) dotView.measuredWidth + DOT_GAP_PX else 0
-        val top = fit(bottom) { width ->
+        val top = fit(bottom, circle) { width ->
             measureAtMost(nameView, (width - dotWidth).coerceAtLeast(0))
             nameView.measuredHeight.coerceAtLeast(if (hasDot) dotView.measuredHeight else 0)
         }
@@ -246,12 +270,13 @@ class BotPageView(
      */
     private inline fun fit(
         bottom: Float,
+        circle: RoundViewport,
         measure: (Int) -> Int,
     ): Float {
-        var width = viewport.widthBetween(bottom, bottom)
+        var width = circle.widthBetween(bottom, bottom)
         var height = measure(width)
         repeat(FIT_PASSES) {
-            val narrower = viewport.widthBetween(bottom - height, bottom)
+            val narrower = circle.widthBetween(bottom - height, bottom)
             if (narrower >= width) return bottom - height
             width = narrower
             height = measure(width)
@@ -302,8 +327,8 @@ class BotPageView(
         }
 
     private companion object {
-        /** Owner prefers restrained typography and a moderate character, including at real font scale 1.3. */
-        const val CHARACTER_CAP_PX = 200
+        /** Owner requested 1.2x of the former 200px cap (#74); fitting may shrink it for text/circle constraints. */
+        const val CHARACTER_CAP_PX = 240
 
         /** Between the character and the name; between text rows; between the dot and the name. Not insets. */
         const val HEADER_TOP_PX = 30f

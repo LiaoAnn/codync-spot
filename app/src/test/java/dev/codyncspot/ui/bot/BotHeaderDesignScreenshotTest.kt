@@ -94,7 +94,7 @@ class BotHeaderDesignScreenshotTest {
         val page = (screen.botPager.pageAt(screen.botPager.currentIndex) as DesignBotPage).view
         BotPageTestKit.assertFits(page, label)
         assertEquals(screen.selection.bots.indexOfFirst { it.key == target.key }, screen.botPager.currentIndex)
-        assertTrue(page.characterSize in 140..200)
+        assertTrue(page.characterSize in 140..240)
         for (part in BotPageTestKit.shown(page)) {
             val box = screenBounds(part)
             for (arrow in listOf(Rect(8, 215, 34, 265), Rect(446, 215, 472, 265))) {

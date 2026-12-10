@@ -17,7 +17,7 @@ internal class BotHostHeaderView(context: Context) : ViewGroup(context) {
         isSingleLine = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        SpotType.apply(this, SpotType.Role.HOST)
+        SpotType.apply(this, SpotType.Role.COMPUTER_HEADER)
     }
 
     init {

@@ -105,11 +105,9 @@ class OverviewPageView(
         invalidate()
     }
 
-    /** The shell supplies selected-range pagination without changing the mixed-grid contract. */
-    fun setPagePosition(index: Int, count: Int) {
-        header.page.text = context.getString(R.string.overview_page, index + 1, count)
-        requestLayout()
-    }
+    /** Compatibility seam for the shell: selected-range pagination is shown only by its bottom indicator (#74). */
+    @Suppress("UNUSED_PARAMETER")
+    fun setPagePosition(index: Int, count: Int) = Unit
 
     private var mixedPage: OverviewGridPage? = null
 
@@ -329,7 +327,14 @@ class OverviewPageView(
         header.measure(exactly(width), exactly(max(MIN_TOUCH, (headerBottom + HEADER_PAD).toInt())))
         noticeTop = headerBottom + HEADER_PAD
         notice.maxLines = if (mixedPage == null && cells.isNotEmpty()) 1 else NOTICE_LINES
-        notice.minimumHeight = if (mixedPage != null) MIN_TOUCH else notice.lineHeight
+        // Reserve the same complete two-line band even while hidden. At larger system fonts its real first-line
+        // metrics exceed the requested line pitch, so 2 * lineHeight alone would still overlap the first row.
+        val noticeBand = maxOf(
+            MIN_TOUCH,
+            ceil(notice.paint.fontMetrics.descent - notice.paint.fontMetrics.ascent).toInt() +
+                (NOTICE_LINES - 1) * notice.lineHeight,
+        )
+        notice.minimumHeight = if (mixedPage != null) noticeBand else notice.lineHeight
         var top = noticeTop
         if (notice.visibility != GONE) {
             measureCentred(notice, top, v)
@@ -338,8 +343,7 @@ class OverviewPageView(
         val fontGrowth = ((resources.configuration.fontScale - 1f) / LARGE_FONT_GROWTH).coerceIn(0f, 1f)
         contentTop = top + HEADER_PAD + NORMAL_HEADER_EXTRA + LARGE_FONT_HEADER_EXTRA * fontGrowth
         if (mixedPage != null) {
-            contentTop = headerBottom + MIN_TOUCH + HEADER_PAD
-            notice.minimumHeight = MIN_TOUCH
+            contentTop = headerBottom + noticeBand + HEADER_PAD
         } else {
             // The existing gap is a single status line; retain it even when the notice clears.
             // Do not add a second band above the cached grid, especially at system font scale 1.3.
@@ -404,13 +408,21 @@ class OverviewPageView(
 
     private fun measureCells(v: RoundViewport) {
         val labelHeight = cells.maxOf { it.measureLabel() }
+        // Keep the complete notice band in every state: cached cells never jump when a host reconnects.
+        // Its nominal bottom is independent of indicator width/height; even numeric pagination cannot resize cells.
+        val gridViewport = if (mixedPage != null) {
+            v.copy(contentBottom = measuredHeight - GRID_BOTTOM_CLEARANCE)
+        } else {
+            v
+        }
         val next = OverviewGeometry.plan(
-            v,
+            gridViewport,
             anchorX,
             anchorY,
             if (mixedPage != null) MAX_CELLS else cells.size,
             contentTop,
             labelHeight.toFloat(),
+            minimumAvatar = if (mixedPage != null) MIXED_MIN_AVATAR else OverviewGeometry.MIN_AVATAR,
         )
         plan = next
         cells.forEachIndexed { i, cell ->
@@ -470,6 +482,12 @@ class OverviewPageView(
         const val TITLE_LINES = 2
         const val BODY_LINES = 5
         const val MIN_TOUCH = 64
+
+        // A nominal grid bottom also applies when the page indicator hides: sparse grids keep identical slots.
+        const val GRID_BOTTOM_CLEARANCE = 67f
+
+        // Accessibility fallback for the fixed two-line notice at fontScale 1.3; text keeps its real size.
+        const val MIXED_MIN_AVATAR = 72
         const val HEADER_PAD = 3f
         const val LARGE_FONT_GROWTH = 0.3f
 
