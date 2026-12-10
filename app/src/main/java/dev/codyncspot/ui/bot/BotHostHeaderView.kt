@@ -28,7 +28,8 @@ internal class BotHostHeaderView(context: Context) : ViewGroup(context) {
 
     fun bind(host: HostSnapshot) {
         icon.setDevice(host.host.device)
-        name.text = host.host.name
+        // Often the heading on screen (#72): an unchanged name is not set again (no relayout, no redraw).
+        if (name.text.toString() != host.host.name) name.text = host.host.name
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

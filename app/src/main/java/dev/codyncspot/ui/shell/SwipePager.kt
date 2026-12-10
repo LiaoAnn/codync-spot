@@ -23,11 +23,13 @@ import kotlin.math.roundToInt
 /**
  * A horizontal pager made of plain Views (no androidx): the page follows the finger, and on release it moves on when
  * dragged past a third of the width or flung fast enough, else springs back, in at most 250 ms. The ends resist and
- * never wrap. Only the current page and one on each side exist as views; only the current page is active.
+ * never wrap. Only the current page and one on each side exist as views (plus, while it is on screen, the page whose
+ * fixed heading is shown: [FixedChromeSlot]); only the current page is active.
  *
  * Touches: below the touch slop everything goes to the page (taps, its own 3 s long press). Past the slop in any
  * direction the pager takes the gesture, so the page gets one ACTION_CANCEL and never a click or long press: sideways
- * drags pages, a downward swipe calls [onSwipeDown] (when set), anything else is dropped. A second finger ends the
+ * drags pages, a downward swipe reports its distance to [onDownDrag] and ends in [onSwipeDown] or
+ * [onDownDragCancelled] (when set), anything else is dropped. A second finger ends the
  * gesture the same way. It knows nothing about bots: an [Adapter] makes and binds pages.
  */
 @Suppress("TooManyFunctions") // View overrides for touch, layout and accessibility plus the small paging API.
@@ -43,6 +45,19 @@ class SwipePager(
             page: ShellPage,
             index: Int,
         )
+
+        /**
+         * What page [index]'s fixed chrome shows apart from its position (e.g. the computer). Pages with the same
+         * non-null key share the heading on screen: paging between them keeps the very same view still.
+         * Null: never shared.
+         */
+        fun chromeKey(index: Int): Any? = null
+
+        /** The heading [page] owns stands for page [index] now: show that position on it (only what differs). */
+        fun bindChrome(
+            page: ShellPage,
+            index: Int,
+        ) = Unit
     }
 
     var adapter: Adapter? = null
@@ -52,16 +67,31 @@ class SwipePager(
     /** The user moved to another page (gesture or accessibility), not called for [setCurrentIndex] or [refresh]. */
     var onPageSelected: (Int) -> Unit = {}
 
-    /** A downward swipe; null leaves vertical gestures alone (the page still loses the touch past the slop). */
+    /**
+     * A downward swipe far or fast enough (its end); null leaves vertical gestures alone (the page still loses the
+     * touch past the slop).
+     */
     var onSwipeDown: (() -> Unit)? = null
+
+    /**
+     * While a downward swipe is under way: how far the finger is below where the swipe began, never below 0, in screen
+     * px (raw coordinates, so moving this pager with it does not feed back). #73: the page follows the finger.
+     */
+    var onDownDrag: ((Float) -> Unit)? = null
+
+    /** The finger's downward speed (px/s, screen) when the last downward swipe ended: the exit carries it on. */
+    internal var releaseVelocityY = 0f
+        private set
+
+    /** A downward swipe ended without [onSwipeDown]: not far or fast enough, flung back up, or interrupted. */
+    var onDownDragCancelled: () -> Unit = {}
 
     /** No finger down and no settle animation any more. */
     var onSettled: () -> Unit = {}
     val isIdle: Boolean get() = mode == Mode.NONE && settle == null
 
     private val arrows = PagerArrows()
-    private var chrome: View? = null
-    private var chromeShift = 0
+    private val chrome = FixedChromeSlot(this)
     internal var navigationEnabled = true
     private var arrowGesture = false
     private var arrowDirection = 0
@@ -75,6 +105,8 @@ class SwipePager(
     private var mode = Mode.NONE
     private var downX = 0f
     private var downY = 0f
+    private var downRawY = 0f
+    private var verticalRawY = 0f
     private var dragStartScroll = 0
     private var touching = false
     private var caught = false
@@ -107,13 +139,25 @@ class SwipePager(
 
     internal fun pageAt(index: Int): ShellPage? = pages[index]
 
+    /** The fixed heading on screen: one page's own heading, kept while paging between pages that show the same. */
+    internal val shownChrome: View? get() = chrome.view
+
+    internal fun ownsChrome(page: ShellPage): Boolean = chrome.owner === page
+
     /** Jumps to [index] (clamped) without animation. */
     fun setCurrentIndex(index: Int) {
+        jumpTo(index, animateChrome = false)
+    }
+
+    private fun jumpTo(
+        index: Int,
+        animateChrome: Boolean,
+    ) {
         finishSettle()
         currentIndex = index.coerceIn(0, maxOf(count - 1, 0))
         populate()
         scrollTo(currentIndex * pageWidth, 0)
-        updateActive()
+        updateActive(animateChrome)
     }
 
     /**
@@ -148,6 +192,7 @@ class SwipePager(
         this.shown = shown
         if (!shown) {
             finishSettle()
+            chrome.finishFade()
             cancelChildTouch()
             abortGesture()
         }
@@ -171,9 +216,7 @@ class SwipePager(
             removeView(it.view)
         }
         pages.clear()
-        shiftChrome(-chromeShift)
-        chrome?.let { removeView(it) }
-        chrome = null
+        chrome.release()
     }
 
     internal fun setViewport(viewport: RoundViewport) {
@@ -181,22 +224,39 @@ class SwipePager(
         pages.values.forEach { viewport.applyTo(it) }
     }
 
-    private fun populate(rebind: Boolean = false) {
-        val adapter = adapter
-        val wanted = if (count == 0 || adapter == null) {
+    private fun window(): Set<Int> =
+        if (count == 0 || adapter == null) {
             emptySet()
         } else {
-            (currentIndex - 1..currentIndex + 1).filter {
-                it in 0 until count
-            }.toSet()
+            (currentIndex - 1..currentIndex + 1).filter { it in 0 until count }.toSet()
         }
+
+    /** The live window, plus the page whose heading is on screen while it still shows the current page's heading. */
+    private fun wantedIndices(rebind: Boolean): Set<Int> {
+        val window = window()
+        val ownerIndex = indexOf(chrome.owner) ?: return window
+        // Data moved another heading under the shown one (not the current page): take it down before the rebind
+        // changes it on screen; updateActive puts up the current page's own.
+        if (rebind && ownerIndex != currentIndex && keyAt(ownerIndex) != chrome.key) chrome.release()
+        return if (ownerIndex !in window && sharesHeading(ownerIndex)) window + ownerIndex else window
+    }
+
+    private fun retire(
+        index: Int,
+        spare: ArrayDeque<ShellPage>,
+    ) {
+        val page = pages.remove(index)!!
+        page.setActive(false)
+        removeView(page.view)
+        // A heading still on screen (or fading out) must not be rebound for another page.
+        if (!chrome.isShowing(page)) spare += page
+    }
+
+    private fun populate(rebind: Boolean = false) {
+        val adapter = adapter
+        val wanted = wantedIndices(rebind)
         val spare = ArrayDeque<ShellPage>()
-        pages.keys.filter { it !in wanted }.forEach { index ->
-            val page = pages.remove(index)!!
-            page.setActive(false)
-            removeView(page.view)
-            spare += page
-        }
+        pages.keys.filter { it !in wanted }.forEach { retire(it, spare) }
         for (index in wanted) {
             val existing = pages[index]
             if (existing != null) {
@@ -208,22 +268,47 @@ class SwipePager(
             viewport.applyTo(page)
             adapter!!.bind(page, index)
             pages[index] = page
-            addView(page.view)
+            addView(page.view, 0) // under the fixed heading, which stays the last child
         }
     }
 
-    private fun updateActive() {
-        val next = pages[currentIndex]?.fixedChrome
-        if (chrome !== next) {
-            shiftChrome(-chromeShift)
-            chrome?.let { removeView(it) }
-            chrome = next
-            next?.let { addView(it) }
-        }
-        chrome?.bringToFront()
+    private fun indexOf(page: ShellPage?): Int? = page?.let { p -> pages.entries.firstOrNull { it.value === p }?.key }
+
+    private fun keyAt(index: Int): Any? = adapter?.takeIf { index in 0 until it.count }?.chromeKey(index)
+
+    private fun sharesHeading(index: Int): Boolean {
+        val key = keyAt(index)
+        return chrome.view != null && key != null && key == keyAt(currentIndex) && key == chrome.key
+    }
+
+    private fun updateActive(animateChrome: Boolean = false) {
+        updateChrome(animateChrome)
         invalidate()
         pages.forEach { (index, page) -> if (!(shown && index == currentIndex)) page.setActive(false) }
         if (shown) pages[currentIndex]?.setActive(true)
+    }
+
+    /**
+     * Same heading as on screen: the shown view stays exactly as it is (not swapped, rebound or faded); only its
+     * position text follows ([Adapter.bindChrome]). Otherwise the current page's own heading goes up: crossfaded in
+     * place when the user paged to another computer, at once for data changes or without animations.
+     */
+    private fun updateChrome(animate: Boolean) {
+        val adapter = adapter
+        val page = pages[currentIndex]
+        val key = page?.let { keyAt(currentIndex) }
+        val owner = chrome.owner
+        val ownerIndex = indexOf(owner)
+        if (ownerIndex != null && chrome.showsOwn() && sharesHeading(ownerIndex)) {
+            chrome.keep(key)
+            owner?.let { adapter?.bindChrome(it, currentIndex) }
+            chrome.follow(scrollX)
+            return
+        }
+        page?.let { adapter?.bindChrome(it, currentIndex) }
+        val changed = key != null && chrome.key != null && key != chrome.key
+        val crossfade = animate && changed && shown && ValueAnimator.areAnimatorsEnabled()
+        chrome.show(page, key, scrollX, crossfade)
     }
 
     override fun onMeasure(
@@ -246,20 +331,14 @@ class SwipePager(
         b: Int,
     ) {
         val w = r - l
-        shiftChrome(-chromeShift)
         pages.forEach { (index, page) -> page.view.layout(index * w, 0, index * w + w, b - t) }
         if (changed && settle == null && mode != Mode.HORIZONTAL) scrollTo(currentIndex * w, 0)
-        shiftChrome(scrollX - chromeShift)
+        chrome.follow(scrollX)
     }
 
     override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
         super.onScrollChanged(l, t, oldl, oldt)
-        shiftChrome(l - oldl)
-    }
-
-    private fun shiftChrome(delta: Int) {
-        chrome?.offsetLeftAndRight(delta)
-        chromeShift += delta
+        chrome.follow(l)
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -345,6 +424,7 @@ class SwipePager(
             MotionEvent.ACTION_MOVE -> {
                 if (mode == Mode.NONE) decide(event)
                 if (mode == Mode.HORIZONTAL) drag(event.x)
+                if (mode == Mode.VERTICAL) onDownDrag?.invoke((event.rawY - verticalRawY).coerceAtLeast(0f))
             }
             MotionEvent.ACTION_UP -> {
                 touching = false
@@ -353,7 +433,9 @@ class SwipePager(
             MotionEvent.ACTION_CANCEL -> {
                 touching = false
                 val wasHorizontal = mode == Mode.HORIZONTAL
+                val wasVertical = mode == Mode.VERTICAL
                 endTracking()
+                if (wasVertical) onDownDragCancelled()
                 if (wasHorizontal) settleTo(currentIndex, userChange = false) else notifyIfIdle()
             }
         }
@@ -372,6 +454,7 @@ class SwipePager(
     private fun startGesture(event: MotionEvent) {
         downX = event.x
         downY = event.y
+        downRawY = event.rawY
         dragStartScroll = scrollX
         mode = Mode.NONE
         touching = true
@@ -388,12 +471,15 @@ class SwipePager(
                 dy > 0 && onSwipeDown != null -> Mode.VERTICAL
                 else -> Mode.DROPPED
             }
+        if (mode == Mode.VERTICAL) verticalRawY = event.rawY
         parent?.requestDisallowInterceptTouchEvent(true)
     }
 
     private fun drop() {
         if (mode == Mode.HORIZONTAL) settleTo(currentIndex, userChange = false)
+        val wasVertical = mode == Mode.VERTICAL
         mode = Mode.DROPPED
+        if (wasVertical) onDownDragCancelled()
     }
 
     private fun drag(x: Float) {
@@ -420,9 +506,12 @@ class SwipePager(
                 settleTo(target, userChange = target != currentIndex)
             }
             Mode.VERTICAL -> {
-                val dy = event.y - downY
+                val dy = event.rawY - downRawY
+                releaseVelocityY = vy
                 endTracking()
-                if (dy > height / DOWN_FRACTION || (vy > minFling && dy > slop)) onSwipeDown?.invoke()
+                // Far enough or flung down; a flick back up keeps the page.
+                val done = vy > -minFling && (dy > height / DOWN_FRACTION || (vy > minFling && dy > slop))
+                if (done) onSwipeDown?.invoke() else onDownDragCancelled()
                 notifyIfIdle()
             }
             else -> {
@@ -452,7 +541,7 @@ class SwipePager(
         if (target != currentIndex) {
             currentIndex = target
             populate()
-            updateActive()
+            updateActive(animateChrome = userChange)
         }
         val to = currentIndex * pageWidth
         val from = scrollX
@@ -512,8 +601,10 @@ class SwipePager(
 
     private fun abortGesture() {
         if (mode == Mode.HORIZONTAL) scrollTo(currentIndex * pageWidth, 0)
+        val wasVertical = mode == Mode.VERTICAL
         endTracking()
         if (touching) mode = Mode.DROPPED
+        if (wasVertical) onDownDragCancelled()
     }
 
     private fun track(event: MotionEvent) {
@@ -521,7 +612,11 @@ class SwipePager(
             velocity?.clear()
         }
         val tracker = velocity ?: VelocityTracker.obtain().also { velocity = it }
-        tracker.addMovement(event)
+        // Screen coordinates: a pager moved with the finger (#73) must not slow its own swipe down.
+        val onScreen = MotionEvent.obtain(event)
+        onScreen.setLocation(event.rawX, event.rawY)
+        tracker.addMovement(onScreen)
+        onScreen.recycle()
     }
 
     private fun endTracking() {
@@ -536,6 +631,7 @@ class SwipePager(
 
     override fun onDetachedFromWindow() {
         finishSettle()
+        chrome.finishFade()
         abortGesture()
         super.onDetachedFromWindow()
     }
@@ -574,7 +670,7 @@ class SwipePager(
         if (target == null) return runExtra(action) || super.performAccessibilityAction(action, arguments)
         val possible = target in 0 until count
         if (possible) {
-            setCurrentIndex(target)
+            jumpTo(target, animateChrome = true)
             onPageSelected(currentIndex)
             sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_SCROLLED)
         }

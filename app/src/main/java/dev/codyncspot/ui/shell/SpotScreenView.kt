@@ -8,6 +8,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import dev.codyncspot.R
 import dev.codyncspot.data.Clock
@@ -138,6 +139,13 @@ class SpotScreenView internal constructor(
     private var displayedBot = false
     private var transition: ValueAnimator? = null
 
+    // #73: how far the bot page is dragged down, where a caught spring-back left it, and the spring-back itself.
+    private var dragOffset = 0f
+    private var dragBase = 0f
+    private var dragging = false
+    private var dragAnim: ValueAnimator? = null
+    private var holdingDrag = false
+
     init {
         setBackgroundColor(context.getColor(R.color.spot_background))
         base.addView(overviewPager, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -158,7 +166,9 @@ class SpotScreenView internal constructor(
             selection.selectBotIndex(index)
             updateIndicator()
         }
-        botPager.onSwipeDown = { backToOverview() }
+        botPager.onSwipeDown = { backToOverview(fromDrag = true) }
+        botPager.onDownDrag = { dy -> followDrag(dragBase + dy) }
+        botPager.onDownDragCancelled = { springBack() }
         botPager.setAccessibilityAction(
             R.id.shell_action_back_to_overview,
             context.getString(R.string.shell_action_back_to_overview),
@@ -280,7 +290,7 @@ class SpotScreenView internal constructor(
     }
 
     private fun restoreHeaderFocus() {
-        overviewPager.pageAt(overviewPager.currentIndex)?.fixedChrome?.let {
+        overviewPager.shownChrome?.let {
             it.requestFocus()
             it.performAccessibilityAction(
                 android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
@@ -339,8 +349,17 @@ class SpotScreenView internal constructor(
                 val overview = page as ShellOverviewPage
                 val data = overviewPages[index]
                 overview.bind(data, selection.projection.health)
-                overview.setPagePosition(index, overviewPages.size)
+                // The heading on screen shows the current page number (bindChrome); never rewrite it from another page.
+                if (!overviewPager.ownsChrome(page)) overview.setPagePosition(index, overviewPages.size)
             }
+
+            // Every overview page of one scope shows the same heading: only its page number differs.
+            override fun chromeKey(index: Int): Any? = overviewPages.getOrNull(index)?.scope
+
+            override fun bindChrome(
+                page: ShellPage,
+                index: Int,
+            ) = (page as ShellOverviewPage).setPagePosition(index, overviewPages.size)
         }
 
     private fun botAdapter() =
@@ -357,6 +376,10 @@ class SpotScreenView internal constructor(
                 val host = selection.bots[index].host
                 (page as ShellBotPage).bind(bot, host)
             }
+
+            // Bots of one computer share the heading: paging between them keeps it still.
+            override fun chromeKey(index: Int): Any? =
+                selection.bots.getOrNull(index)?.host?.host?.let { Triple(it.id, it.name, it.device) }
         }
 
     internal fun openBot(key: BotKey) {
@@ -373,11 +396,21 @@ class SpotScreenView internal constructor(
         render()
     }
 
-    private fun backToOverview() {
-        if (route !is ShellRoute.Bot) return
-        pendingState?.let { applyState(it.first, it.second) }
+    private fun backToOverview(fromDrag: Boolean = false) {
+        if (route !is ShellRoute.Bot) {
+            if (fromDrag) springBack()
+            return
+        }
+        dragging = false
+        dragBase = 0f
+        holdingDrag = fromDrag // fresh data first, without snapping the dragged page back
+        try {
+            pendingState?.let { applyState(it.first, it.second) }
+        } finally {
+            holdingDrag = false
+        }
         selection.back()
-        render(animateRoute = true)
+        render(animateRoute = true, dragExit = fromDrag)
     }
 
     private fun openForget(host: HostId) {
@@ -453,7 +486,10 @@ class SpotScreenView internal constructor(
         }
     }
 
-    private fun render(animateRoute: Boolean = false) {
+    private fun render(
+        animateRoute: Boolean = false,
+        dragExit: Boolean = false,
+    ) {
         val previous = updating
         updating = true
         try {
@@ -466,10 +502,8 @@ class SpotScreenView internal constructor(
             if (screen != overlay.screen) overlay.show(screen)
             if (screen != null && fingerDown) stealGesture = true
             setBaseInteraction(screen == null && !animate && !selectorOpen)
-            val index = when (val r = route) {
-                is ShellRoute.Bot -> selection.bots.indexOfFirst { it.key == r.key }
-                is ShellRoute.Overview -> r.pageIndex
-            }
+            val index = routeIndex()
+            settleDrag(exiting = animate && dragExit)
             if (!animate) {
                 outgoing.clear()
                 outgoing.visibility = GONE
@@ -477,7 +511,7 @@ class SpotScreenView internal constructor(
             incoming.visibility = VISIBLE
             incoming.refresh(index)
             displayedBot = nextBot
-            if (animate) fadePage(incoming, outgoing)
+            if (animate) fadePage(incoming, outgoing, dragExit)
             updateIndicator()
             updateGate()
         } finally {
@@ -485,6 +519,17 @@ class SpotScreenView internal constructor(
         }
         drainPending()
     }
+
+    /** Only the exit from a downward drag (or fresh data applied on its way) keeps the dragged page where it is. */
+    private fun settleDrag(exiting: Boolean) {
+        if (!holdingDrag && !exiting) resetDrag()
+    }
+
+    private fun routeIndex(): Int =
+        when (val r = route) {
+            is ShellRoute.Bot -> selection.bots.indexOfFirst { it.key == r.key }
+            is ShellRoute.Overview -> r.pageIndex
+        }
 
     private fun canAnimateRoute() = gateOpen && screen() == null && ValueAnimator.areAnimatorsEnabled()
 
@@ -494,13 +539,35 @@ class SpotScreenView internal constructor(
         base.descendantFocusability = if (enabled) FOCUS_AFTER_DESCENDANTS else FOCUS_BLOCK_DESCENDANTS
     }
 
-    private fun fadePage(incoming: SwipePager, outgoing: SwipePager) {
-        incoming.bringToFront()
+    /**
+     * The route change: the incoming pager fades in over [ROUTE_TRANSITION_MS]. Back from a downward drag
+     * ([dragExit], #73), the bot page instead goes on from where the finger left it, further down and out, above the
+     * overview fading in beneath it.
+     */
+    private fun fadePage(
+        incoming: SwipePager,
+        outgoing: SwipePager,
+        dragExit: Boolean = false,
+    ) {
+        if (dragExit) outgoing.bringToFront() else incoming.bringToFront()
         indicator.bringToFront()
         incoming.alpha = 0f
+        val fromOffset = dragOffset
+        val fromAlpha = outgoing.alpha
+        // Decelerating from the finger's speed: a decelerate curve starts at twice its average speed.
+        val exit = (botPager.releaseVelocityY * ROUTE_TRANSITION_MS / MILLIS_PER_SECOND / 2f)
+            .coerceIn(height / DRAG_EXIT_MIN_FRACTION, height / DRAG_EXIT_FRACTION)
         val animation = ValueAnimator.ofFloat(0f, 1f)
         animation.duration = ROUTE_TRANSITION_MS
-        animation.addUpdateListener { incoming.alpha = it.animatedValue as Float }
+        if (dragExit) animation.interpolator = DecelerateInterpolator()
+        animation.addUpdateListener {
+            val f = it.animatedValue as Float
+            incoming.alpha = f
+            if (dragExit) {
+                applyDrag(fromOffset + exit * f)
+                outgoing.alpha = fromAlpha * (1f - f)
+            }
+        }
         animation.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (transition !== animation) return
@@ -509,12 +576,74 @@ class SpotScreenView internal constructor(
                 incoming.alpha = 1f
                 outgoing.visibility = GONE
                 outgoing.clear()
+                resetDrag()
                 updateGate()
                 burnInSettled()
             }
         })
         transition = animation
         animation.start()
+    }
+
+    /** The bot page [offset] px below its place, a little smaller and fainter the further it goes (#73). */
+    private fun applyDrag(offset: Float) {
+        dragOffset = offset.coerceAtLeast(0f)
+        val progress = if (height > 0) (dragOffset / height).coerceIn(0f, 1f) else 0f
+        botPager.translationY = dragOffset
+        botPager.scaleX = 1f - DRAG_SHRINK * progress
+        botPager.scaleY = botPager.scaleX
+        botPager.alpha = 1f - DRAG_FADE * progress
+    }
+
+    private fun followDrag(offset: Float) {
+        val routeIdle = transition == null && screen() == null
+        if (route !is ShellRoute.Bot || !routeIdle || !gateOpen) return
+        stopSpring()
+        dragging = true
+        applyDrag(offset)
+    }
+
+    /** The drag ended short: back to its place, quicker the closer it is; a finger may catch it on the way. */
+    private fun springBack() {
+        dragging = false
+        dragBase = 0f
+        stopSpring()
+        val from = dragOffset
+        if (from == 0f) return
+        if (!gateOpen || transition != null || !ValueAnimator.areAnimatorsEnabled()) {
+            resetDrag()
+            return
+        }
+        val reach = height / DOWN_FRACTION_OF_SCREEN
+        val animation = ValueAnimator.ofFloat(1f, 0f)
+        animation.duration = (ROUTE_TRANSITION_MS * from / reach).toLong().coerceIn(SPRING_MIN_MS, ROUTE_TRANSITION_MS)
+        animation.interpolator = DecelerateInterpolator()
+        animation.addUpdateListener { applyDrag(from * it.animatedValue as Float) }
+        animation.addListener(object : AnimatorListenerAdapter() {
+            override fun onAnimationEnd(animation: Animator) {
+                if (dragAnim !== animation) return
+                dragAnim = null
+                applyDrag(0f)
+                burnInSettled()
+            }
+        })
+        dragAnim = animation
+        animation.start()
+    }
+
+    /** Stops a spring-back where it is (a finger caught it). */
+    private fun stopSpring() {
+        val running = dragAnim ?: return
+        dragAnim = null
+        running.cancel()
+    }
+
+    /** Drag state gone, the bot page exactly in place. */
+    private fun resetDrag() {
+        stopSpring()
+        dragging = false
+        dragBase = 0f
+        applyDrag(0f) // View setters skip unchanged values
     }
 
     private fun updateIndicator() {
@@ -542,6 +671,7 @@ class SpotScreenView internal constructor(
             stealGesture = false
             overviewPager.cancelInteraction()
             botPager.cancelInteraction()
+            resetDrag()
             removeCallbacks(pendingRender)
         }
         val pages = open && screen() == null && transition == null && !selectorOpen
@@ -587,7 +717,8 @@ class SpotScreenView internal constructor(
     }
 
     /** Moving the screen under a finger shifts its touch points past the slop: wait until it lifts. */
-    private fun touchIdle() = transition == null && !fingerDown && overviewPager.isIdle && botPager.isIdle
+    private fun touchIdle() =
+        transition == null && dragAnim == null && !fingerDown && overviewPager.isIdle && botPager.isIdle
 
     private fun burnInSettled() {
         drainPending()
@@ -691,12 +822,20 @@ class SpotScreenView internal constructor(
                 MotionEvent.ACTION_DOWN -> {
                     fingerDown = true
                     stealGesture = false
+                    // A finger catches a spring-back where it is; a drag carries on from there (#73).
+                    if (dragAnim != null) {
+                        stopSpring()
+                        dragBase = dragOffset
+                    }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> fingerDown = false
             }
             val handled = super.dispatchTouchEvent(event)
             if (!fingerDown) {
                 stealGesture = false
+                // Caught but not dragged (a tap, a sideways swipe): it goes on back to its place.
+                val moving = transition != null || dragAnim != null
+                if (!dragging && dragOffset > 0f && !moving) springBack()
                 burnInSettled()
             }
             return handled
@@ -745,6 +884,15 @@ class SpotScreenView internal constructor(
         const val PAIRED_MS = 2_000L
         const val INDICATOR_EDGE = 6f
         const val INDICATOR_GAP = 4f
+
+        // #73: at a full screen down the page is 10 % smaller and 40 % fainter; it leaves by another 1/8 to 1/4 screen.
+        const val DRAG_SHRINK = 0.1f
+        const val DRAG_FADE = 0.4f
+        const val DRAG_EXIT_FRACTION = 4f
+        const val DRAG_EXIT_MIN_FRACTION = 8f
+        const val MILLIS_PER_SECOND = 1000f
+        const val DOWN_FRACTION_OF_SCREEN = 4f
+        const val SPRING_MIN_MS = 80L
 
         /** The indicator's corner may move this far (±4 px both ways), so its nominal place leaves the room. */
         const val BURN_IN_ROOM = 6f

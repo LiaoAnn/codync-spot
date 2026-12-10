@@ -61,14 +61,15 @@ class OverviewPageView(
         header.clearAccessibilityAction()
         header.selectorMode = true
         header.setOnClickListener { onHostSelectorRequested(null) }
-        header.name.text = when (val scope = page.scope) {
+        val title = when (val scope = page.scope) {
             HostFilter.All -> context.getString(R.string.selector_all)
             is HostFilter.Single -> health.hosts.find { it.host.id == scope.hostId }?.host?.name
                 ?: context.getString(R.string.selector_computer)
         }
+        // The heading may be the one on screen (#72): an unchanged name is not set again; the shell sets the number.
+        if (header.name.text.toString() != title) header.name.text = title
         val selectedId = (page.scope as? HostFilter.Single)?.hostId
         header.icon.setDevice(health.hosts.find { it.host.id == selectedId }?.host?.device)
-        header.page.text = ""
         header.contentDescription = header.name.text
         messageTitle.visibility = GONE
         messageBody.visibility = GONE
@@ -105,7 +106,9 @@ class OverviewPageView(
 
     /** The shell supplies selected-range pagination without changing the mixed-grid contract. */
     fun setPagePosition(index: Int, count: Int) {
-        header.page.text = context.getString(R.string.overview_page, index + 1, count)
+        val text = context.getString(R.string.overview_page, index + 1, count)
+        if (header.page.text.toString() == text) return
+        header.page.text = text
         requestLayout()
     }
 

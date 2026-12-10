@@ -19,9 +19,10 @@ interface ShellPage {
     val view: View
 
     /**
-     * Optional fixed header, extracted from the page by SwipePager. Only the current header is attached.
-     * The page still owns binding, measurement and layout in nominal page coordinates; the pager offsets
-     * that header by scrollX only. The common shell burn-in transform still applies unchanged.
+     * Optional fixed header, extracted from the page by SwipePager. One header is on screen ([FixedChromeSlot]):
+     * it stays while paging between pages with the same [SwipePager.Adapter.chromeKey] and crossfades otherwise.
+     * The page still owns binding, measurement and layout in nominal page coordinates; the pager pins that header
+     * to the screen with translationX = scrollX only. The common shell burn-in transform still applies unchanged.
      * Existing adapters may omit this property until they expose a header.
      */
     val fixedChrome: View? get() = null
