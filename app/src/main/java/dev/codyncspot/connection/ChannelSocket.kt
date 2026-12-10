@@ -57,10 +57,27 @@ internal fun channelUrl(base: String): String? {
     return url.newBuilder().encodedPath("/channel").query("v=1").fragment(null).build().toString()
 }
 
-/** Dials with OkHttp. One shared [client] may serve every host: closing a socket never shuts the client down. */
+/**
+ * Dials with OkHttp. One shared client may serve every host: closing a socket never shuts the client down.
+ *
+ * The client is built on first use, never in the constructor (#82): building one sets up TLS and the system trust
+ * store, which is slow on the Spot, and the dialer is made on the main thread. [warm] builds it ahead of time on a
+ * background thread.
+ */
 class OkHttpSocketDialer(
-    private val client: OkHttpClient = defaultClient(),
+    makeClient: () -> OkHttpClient,
 ) : SocketDialer {
+    constructor() : this(::defaultClient)
+
+    constructor(client: OkHttpClient) : this({ client })
+
+    private val client: OkHttpClient by lazy(makeClient)
+
+    /** Builds the client now (call off the main thread). */
+    fun warm() {
+        client
+    }
+
     @Suppress("TooGenericExceptionCaught") // Close the socket whatever stopped the upgrade, then rethrow.
     override suspend fun dial(url: String): ChannelSocket {
         val target = channelUrl(url) ?: throw IOException("Not a direct address")

@@ -14,12 +14,15 @@ import java.io.IOException
  *
  * @property raceMillis every address is tried at once; the first finished handshake wins within this.
  * @property welcomeMillis one address's wait for `welcome` after `hello` (remote-relay section 6.2).
+ * @property handshakeGraceMillis how long an opened socket waits for another address's handshake (still going) before
+ *   starting its own; a failed handshake hands over at once (#82).
  * @property callMillis one RPC (`hello`).
  * @property pairMillis the `pair` call, which waits while the computer asks its user (it gives up after 90 s).
  */
 data class ConnectionTiming(
     val raceMillis: Long = 15_000,
     val welcomeMillis: Long = 10_000,
+    val handshakeGraceMillis: Long = 1_500,
     val callMillis: Long = 20_000,
     val pairMillis: Long = 150_000,
 )
