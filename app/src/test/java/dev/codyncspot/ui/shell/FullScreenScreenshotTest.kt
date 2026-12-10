@@ -39,12 +39,14 @@ class FullScreenScreenshotTest {
             FakeScheduler(),
         )
         view.bind(state)
+        val activity = if (name.startsWith("forget")) host(view) else null
         if (name.startsWith("forget")) {
-            view.overviewPager.pageAt(0).let { it as FakeOverviewPage }
-                .onHostLongPressed(state.hosts.first().host.id)
+            view.requestSelector()
+            view.selector.onForgetRequested(state.hosts.first().host.id)
         }
         view.applyBurnIn(dx, dy)
         RoundShot.capture(view, "after-$name-font-$scale-offset-$dx-$dy")
+        activity?.finish()
     }
 
     private fun states(): List<Pair<String, SpotState>> {

@@ -103,6 +103,12 @@ class OverviewPageView(
         invalidate()
     }
 
+    /** The shell supplies selected-range pagination without changing the mixed-grid contract. */
+    fun setPagePosition(index: Int, count: Int) {
+        header.page.text = context.getString(R.string.overview_page, index + 1, count)
+        requestLayout()
+    }
+
     private var mixedPage: OverviewGridPage? = null
 
     /** Header sends null; health notice focuses the first affected host. No forget action in mixed mode. */

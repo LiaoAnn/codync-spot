@@ -71,7 +71,10 @@ class OverviewShellScreenshotTest {
         }
         val bitmap = BitmapFactory.decodeFile(RoundShot.capture(screen, name).path)
         val page = (screen.overviewPager.pageAt(index) as ScreenshotOverview).view
-        assertEquals(source.overviewPages()[index].bots.size, page.cells.size)
+        assertEquals(
+            dev.codyncspot.ui.selection.projectOverview(source).pages[index].slots.filterNotNull().size,
+            page.cells.size,
+        )
         val reserved = listOf(RectF(6f, 213f, 36f, 267f), RectF(444f, 213f, 474f, 267f))
         page.cells.forEach { cell ->
             val contents = listOf(cell.avatarView, cell.name) +
@@ -89,7 +92,7 @@ class OverviewShellScreenshotTest {
             val ink = (8..33).sumOf { x -> (215..264).count { y -> bitmap.getPixel(x, y) != background } }
             assertTrue("$name left arrow ink", ink > 20)
         }
-        if (index < source.overviewPages().lastIndex) {
+        if (index < dev.codyncspot.ui.selection.projectOverview(source).pages.lastIndex) {
             val ink = (446..471).sumOf { x -> (215..264).count { y -> bitmap.getPixel(x, y) != background } }
             assertTrue("$name right arrow ink", ink > 20)
         }
@@ -110,9 +113,28 @@ class OverviewShellScreenshotTest {
 
     @Test fun fourBots() = shot("overview-shell-p1")
 
-    @Test fun bothArrows() = shot("overview-shell-middle", index = 1)
+    @Test fun bothArrows() = shot(
+        "overview-shell-middle",
+        index = 1,
+        source = state.copy(
+            hosts = state.hosts.map { host ->
+                if (host.host.id == SpotFixtures.mine.id) {
+                    host.copy(
+                        bots = host.bots + (1..2).map {
+                            SpotFixtures.bot(host.host, "extra-" + it, "Extra " + it, position = 20 + it)
+                        },
+                    )
+                } else {
+                    host
+                }
+            },
+        ),
+    )
 
-    @Test fun leftArrow() = shot("overview-shell-last", index = state.overviewPages().lastIndex)
+    @Test fun leftArrow() = shot(
+        "overview-shell-last",
+        index = dev.codyncspot.ui.selection.projectOverview(state).pages.lastIndex,
+    )
 
     @Test fun longHeaderAtBothFonts() {
         shot("overview-shell-long-names", source = SpotFixtures.oddities)
@@ -130,6 +152,15 @@ class OverviewShellScreenshotTest {
 
 private class ScreenshotOverview(override val view: OverviewPageView) : ShellOverviewPage {
     override fun bind(page: OverviewPage) = view.bind(page)
+
+    override fun bind(page: dev.codyncspot.model.OverviewGridPage, health: dev.codyncspot.model.HostHealthSummary) =
+        view.bind(page, health)
+
+    override var onHostSelectorRequested: (HostId?) -> Unit
+        get() = view.onHostSelectorRequested
+        set(value) { view.onHostSelectorRequested = value }
+
+    override val fixedChrome: View get() = view.fixedChrome
 
     override var onBotTapped: (BotKey) -> Unit
         get() = view.onBotTapped

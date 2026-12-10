@@ -43,7 +43,19 @@ import java.io.File
 class PagerArrowsScreenshotTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val clock = Clock { SpotFixtures.NOW }
-    private val state = SpotFixtures.twoHosts
+    private val state = SpotFixtures.twoHosts.copy(
+        hosts = SpotFixtures.twoHosts.hosts.map { host ->
+            if (host.host.id == SpotFixtures.mine.id) {
+                host.copy(
+                    bots = host.bots + (1..2).map {
+                        SpotFixtures.bot(host.host, "arrow-extra-" + it, "Extra " + it, position = 20 + it)
+                    },
+                )
+            } else {
+                host
+            }
+        },
+    )
     private val single = SpotState(
         listOf(SpotFixtures.host(SpotFixtures.mine, listOf(SpotFixtures.mineBots.first()))),
         PairingState.Idle,
@@ -75,7 +87,7 @@ class PagerArrowsScreenshotTest {
         BitmapFactory.decodeFile(RoundShot.capture(view, "arrows-$name").path)
 
     private fun bot(view: SpotScreenView, index: Int, state: SpotState = this.state) {
-        view.openBot(state.botsInOrder()[index].key)
+        view.openBot(dev.codyncspot.ui.selection.projectOverview(state).bots[index].key)
     }
 
     @Test fun overviewFirst() {
@@ -87,7 +99,10 @@ class PagerArrowsScreenshotTest {
     }
 
     @Test fun overviewLast() {
-        shoot(screen().apply { showOverviewPage(state.overviewPages().lastIndex) }, "overview-last")
+        shoot(
+            screen().apply { showOverviewPage(dev.codyncspot.ui.selection.projectOverview(state).pages.lastIndex) },
+            "overview-last",
+        )
     }
 
     @Test fun overviewSingle() {
@@ -196,6 +211,15 @@ class PagerArrowsScreenshotTest {
 private class ArrowOverview(override val view: OverviewPageView) : ShellOverviewPage {
     override fun bind(page: OverviewPage) = view.bind(page)
 
+    override fun bind(page: dev.codyncspot.model.OverviewGridPage, health: dev.codyncspot.model.HostHealthSummary) =
+        view.bind(page, health)
+
+    override var onHostSelectorRequested: (HostId?) -> Unit
+        get() = view.onHostSelectorRequested
+        set(value) { view.onHostSelectorRequested = value }
+
+    override val fixedChrome: View get() = view.fixedChrome
+
     override var onBotTapped: (BotKey) -> Unit
         get() = view.onBotTapped
         set(value) { view.onBotTapped = value }
@@ -218,6 +242,7 @@ private class ArrowOverview(override val view: OverviewPageView) : ShellOverview
 }
 
 private class ArrowBot(override val view: BotPageView) : ShellBotPage {
+    override val fixedChrome: View get() = view.fixedChrome
     override fun bind(bot: BotSummary, host: HostSnapshot) = view.bind(bot, host)
 
     override fun setActive(active: Boolean) = view.setActive(active)
