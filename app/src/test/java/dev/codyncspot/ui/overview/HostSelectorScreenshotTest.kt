@@ -126,7 +126,17 @@ class HostSelectorScreenshotTest {
         checkContent(view, name, dx, dy)
         val circle = dev.codyncspot.CircleContentCheck.Circle(240f - dx, 240f - dy, 240f)
         dev.codyncspot.CircleContentCheck.assertInside(view, circle)
-        if (menu) dev.codyncspot.CircleContentCheck.assertInside(shifted.getChildAt(shifted.childCount - 1), circle)
+        if (menu) checkSelector(shifted.getChildAt(shifted.childCount - 1), circle)
+    }
+
+    private fun checkSelector(view: View, circle: dev.codyncspot.CircleContentCheck.Circle) {
+        val ink = dev.codyncspot.CircleContentCheck.inspect(
+            view,
+            circle,
+            groupInk = { group -> dev.codyncspot.ui.hostselector.selectorGroupInk(group) },
+        )
+        assertTrue("selector important content was inspected", ink.isNotEmpty())
+        assertTrue("selector outside ink: " + ink.filter { it.outside > 0 }, ink.all { it.outside == 0 })
     }
 
     private fun checkArrows(bitmap: android.graphics.Bitmap, index: Int, count: Int, dx: Int, dy: Int) {

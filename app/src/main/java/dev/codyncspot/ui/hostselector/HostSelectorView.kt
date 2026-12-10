@@ -3,8 +3,14 @@ package dev.codyncspot.ui.hostselector
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -17,12 +23,16 @@ import android.widget.TextView
 import dev.codyncspot.R
 import dev.codyncspot.model.HostFilter
 import dev.codyncspot.model.HostId
+import dev.codyncspot.model.HostLink
 import dev.codyncspot.model.HostSelectorState
+import dev.codyncspot.model.HostSnapshot
 import dev.codyncspot.ui.common.HostSelector
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
 
+// Hierarchy reference: leepokai/Codync v2.58.3 (Apache-2.0), desktop ComputerRosterSection.tsx and iOS
+// Views/ComputerSection.swift. Adapted for a round, centered Android selector; no upstream icons or APIs.
 /** Whole-row scrolling keeps partial targets outside the hit/a11y tree. Shell owns burn-in translation. */
 @Suppress("TooManyFunctions") // Shared contract plus View lifecycle and accessibility entry points.
 class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
@@ -31,7 +41,15 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     override var onDismissed: () -> Unit = {}
     override var onForgetRequested: (HostId) -> Unit = {}
     internal val rows = mutableListOf<SelectorRow>()
-    private val hint = label(BODY_SP).apply { text = context.getString(R.string.selector_hint) }
+    private val hint = label(HINT_SP).apply {
+        text = context.getString(R.string.selector_hint)
+        setTextColor(context.getColor(R.color.spot_text_secondary))
+        isSingleLine = false
+        maxLines = 2
+    }
+    private val panelBounds = RectF()
+    private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#171C24") }
+    private var visibleRows = 0
     private var state: HostSelectorState? = null
     private var pendingFocus = true
     private var focusAfterLayout = false
@@ -56,17 +74,19 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         visibility = GONE
         isFocusableInTouchMode = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        setBackgroundColor(Color.parseColor("#EB080A0E"))
+        setBackgroundColor(Color.parseColor("#F2080A0E"))
+        setWillNotDraw(false)
         addView(hint)
     }
 
     private fun label(size: Float) = TextView(context).apply {
+        dev.codyncspot.ui.common.SpotType.apply(this, dev.codyncspot.ui.common.SpotType.Role.HOST)
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, size)
-        typeface = dev.codyncspot.ui.common.SpotType.typeface() // #68: one Regular face for Han, Latin, digits.
         setTextColor(context.getColor(R.color.spot_text))
-        gravity = Gravity.START
+        gravity = Gravity.CENTER
         includeFontPadding = false
         isSingleLine = true
+        setHorizontallyScrolling(false) // Fit one centered line; avoid TextView's VERY_WIDE scrolling layout.
         ellipsize = android.text.TextUtils.TruncateAt.END
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
@@ -83,11 +103,10 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             val unique = uniqueName(state, name, index)
             val row = previous[filter] ?: createRow(filter, host?.host?.id)
             val selected = state.selected == filter
-            row.isSelected = selected
-            (row.getChildAt(0) as TextView).text = (if (selected) "✓ " else "") + name
-            if (host != null) (row.getChildAt(1) as TextView).text = selectorHealthText(context, host)
-            row.contentDescription = unique + if (host == null) "" else "，" + selectorHealthText(context, host)
-            row.setBackgroundColor(if (selected) Color.parseColor("#2A303D") else Color.parseColor("#161A22"))
+            row.showSelected(selected)
+            (row.getChildAt(0) as TextView).text = name
+            bindHealth(row, host, unique)
+
             row.setOnClickListener {
                 confirmRow(row)
                 onSelected(filter)
@@ -101,6 +120,18 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             rows += row
             if (row.parent == null) addView(row)
         }
+        hint.text = if (state.hosts.any { it.link is HostLink.NeedsPairing }) {
+            context.getString(R.string.selector_pairing_guide)
+        } else {
+            context.getString(R.string.selector_hint)
+        }
+        contentDescription = (
+            listOf(
+                context.getString(R.string.selector_computer),
+                context.getString(R.string.selector_hint),
+                hint.text.toString(),
+            ).distinct()
+            ).joinToString("，")
         previous.values.filter { it !in rows }.forEach { removeView(it) }
         rows.forEachIndexed { index, row ->
             if (indexOfChild(row) != index + 1) {
@@ -112,31 +143,54 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         requestLayout()
     }
 
-    private fun uniqueName(state: HostSelectorState, name: String, index: Int): String =
-        if (index > 0 && state.hosts.count { it.host.name == name } > 1) {
-            context.getString(R.string.selector_duplicate, name, index)
-        } else {
-            name
+    private fun bindHealth(row: SelectorRow, host: HostSnapshot?, unique: String) {
+        val details = host?.let { selectorHealthDetails(context, it) }
+        row.contentDescription = unique + if (details == null) "" else "，" + details.replace('\n', '，')
+        if (host == null) return
+        val short = selectorHealthSummary(context, host)
+        (row.getChildAt(1) as TextView).apply {
+            text = if (short.isEmpty()) "" else statusLine(short, selectorNeedsAttention(host))
+            visibility = if (short.isEmpty()) INVISIBLE else VISIBLE
         }
+    }
+
+    private fun uniqueName(state: HostSelectorState, name: String, index: Int): String =
+        if (index > 0) selectorHostLabel(context, state.hosts[index - 1], state.hosts) else name
 
     private fun createRow(filter: HostFilter, id: HostId?) = SelectorRow(context, id).apply {
         tag = filter
-        addView(label(TITLE_SP), wrapLabel())
-        if (id != null) addView(label(BODY_SP), wrapLabel())
+        addView(
+            label(TITLE_SP).apply { setPadding(SELECT_PAD, 0, SELECT_PAD, 0) },
+            rowLabel(),
+        )
+        if (id != null) {
+            addView(
+                label(BODY_SP).apply {
+                    maxLines = 1
+                    minLines = 1
+                    setTextColor(context.getColor(R.color.spot_text_secondary))
+                },
+                rowLabel(),
+            )
+        }
     }
 
-    private fun wrapLabel() = android.widget.LinearLayout.LayoutParams(
-        LayoutParams.WRAP_CONTENT,
+    private fun rowLabel() = android.widget.LinearLayout.LayoutParams(
+        LayoutParams.MATCH_PARENT,
         LayoutParams.WRAP_CONTENT,
     )
 
+    private fun statusLine(text: String, problem: Boolean): CharSequence = SpannableString("• " + text).apply {
+        setSpan(
+            ForegroundColorSpan(Color.parseColor(if (problem) "#D9B48A" else "#9CA6B3")),
+            0,
+            1,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+
     private fun confirmRow(row: SelectorRow) {
-        rows.forEach {
-            it.isSelected = it === row
-            val title = it.getChildAt(0) as TextView
-            title.text = (if (it.isSelected) "✓ " else "") + title.text.toString().removePrefix("✓ ")
-            it.setBackgroundColor(Color.parseColor(if (it.isSelected) "#2A303D" else "#161A22"))
-        }
+        rows.forEach { it.showSelected(it === row) }
     }
 
     private fun focusIndex() {
@@ -249,13 +303,17 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     private fun rowWidth(top: Int, height: Int): Int {
         val d = maxOf(abs(top - cy), abs(top + height - cy))
         val half = sqrt((radius * radius - d * d).coerceAtLeast(0f)) - abs(measuredWidth / 2f - cx) - EDGE
-        return min(MAX_WIDTH, (2 * half).toInt().coerceAtLeast(0))
+        return min(MAX_WIDTH - 2 * PANEL_PAD, (2 * half).toInt().coerceAtLeast(0))
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
-        rowHeight = if (resources.configuration.fontScale > LARGE_FONT_THRESHOLD) LARGE_ROW_HEIGHT else ROW_HEIGHT
-        capacity = min(MAX_ROWS, ((min(bottom, LIST_BOTTOM) - MENU_TOP) / rowHeight).toInt()).coerceAtLeast(1)
+        val large = resources.configuration.fontScale > LARGE_FONT_THRESHOLD
+        rowHeight = if (large) LARGE_ROW_HEIGHT else ROW_HEIGHT
+        hintHeight = maxOf(HINT_HEIGHT, hint.lineHeight * if (large) 2 else 1)
+        val listRoom = min(bottom - PANEL_PAD, LIST_BOTTOM) - MENU_TOP - HINT_GAP - hintHeight
+        capacity = min(MAX_ROWS, (listRoom / rowHeight).toInt()).coerceAtLeast(1)
+        visibleRows = min(capacity, rows.size)
         if (pendingFocus) {
             focusIndex()
             pendingFocus = false
@@ -269,10 +327,9 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
                 row.measure(exact(rowWidth(MENU_TOP + slot * rowHeight, rowHeight)), exact(rowHeight))
             }
         }
-        hintHeight = maxOf(HINT_HEIGHT, hint.lineHeight)
         hint.measure(
             MeasureSpec.makeMeasureSpec(
-                rowWidth(MENU_TOP + capacity * rowHeight + HINT_GAP, hintHeight),
+                rowWidth(MENU_TOP + visibleRows * rowHeight + HINT_GAP, hintHeight),
                 MeasureSpec.AT_MOST,
             ),
             exact(hintHeight),
@@ -290,8 +347,15 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             }
         }
         val x = (width - hint.measuredWidth) / 2
-        val y = MENU_TOP + capacity * rowHeight + HINT_GAP
+        val y = MENU_TOP + visibleRows * rowHeight + HINT_GAP
         hint.layout(x, y, x + hint.measuredWidth, y + hint.measuredHeight)
+        val panelWidth = min(MAX_WIDTH, rowWidth(MENU_TOP, 0) + 2 * PANEL_PAD)
+        panelBounds.set(
+            (width - panelWidth) / 2f,
+            MENU_TOP - PANEL_PAD.toFloat(),
+            (width + panelWidth) / 2f,
+            (hint.bottom + PANEL_PAD).toFloat(),
+        )
         if (focusAfterLayout) {
             val wanted = state?.focusHostId?.let { id -> state?.hosts?.indexOfFirst { it.host.id == id }?.plus(1) }
                 ?: rows.indexOfFirst { it.isSelected }
@@ -301,6 +365,15 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             }
             focusAfterLayout = false
         }
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        drawPanel(canvas)
+    }
+
+    internal fun drawPanel(canvas: Canvas) {
+        canvas.drawRoundRect(panelBounds, PANEL_RADIUS, PANEL_RADIUS, panelPaint)
     }
 
     private fun scrollRows(direction: Int): Boolean {
@@ -377,17 +450,21 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     private companion object {
         const val OPEN_MILLIS = 180L
         const val CLOSE_MILLIS = 120L
-        const val MENU_TOP = 100
+        const val MENU_TOP = 96
         const val TITLE_SP = 24f
         const val BODY_SP = 20f
         const val EDGE = 4
         const val MAX_WIDTH = 340
         const val MAX_ROWS = 3
         const val LARGE_FONT_THRESHOLD = 1.1f
-        const val LARGE_ROW_HEIGHT = 104
-        const val ROW_HEIGHT = 84
-        const val LIST_BOTTOM = 388f
-        const val HINT_GAP = 8
+        const val LARGE_ROW_HEIGHT = 112
+        const val ROW_HEIGHT = 88
+        const val LIST_BOTTOM = 424f
+        const val HINT_GAP = 12
         const val HINT_HEIGHT = 32
+        const val HINT_SP = 18f
+        const val PANEL_PAD = 12
+        const val PANEL_RADIUS = 36f
+        const val SELECT_PAD = 24
     }
 }

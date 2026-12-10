@@ -30,6 +30,8 @@ object SpotType {
     private const val FILE = "NotoSansCJK-Regular.ttc"
 
     // Design 2c (#68), in sp. Line pitches are the study's CSS line boxes.
+    private const val COMPUTER_HEADER_SP = 18f
+    private const val COMPUTER_HEADER_LINE_SP = 26f
     private const val HOST_SP = 20f
     private const val HOST_LINE_SP = 28f
     private const val NAME_SP = 23f
@@ -52,6 +54,9 @@ object SpotType {
     ) {
         /** Computer name in a header, page numbers, small secondary lines. */
         HOST(HOST_SP, HOST_LINE_SP),
+
+        /** Computer headings on both page types; the same Regular face, quieter than bot names (#74). */
+        COMPUTER_HEADER(COMPUTER_HEADER_SP, COMPUTER_HEADER_LINE_SP),
 
         /** A bot's name in the overview's 2×2 grid. */
         NAME(NAME_SP, NAME_LINE_SP),

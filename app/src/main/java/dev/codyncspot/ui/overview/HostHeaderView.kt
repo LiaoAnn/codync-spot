@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -30,14 +29,12 @@ internal class HostHeaderView(
 ) : ViewGroup(context) {
     var selectorMode = false
         set(value) {
+            if (field == value) return
             field = value
             arrow.visibility = if (value) VISIBLE else GONE
             isClickable = value
-            if (value) {
-                name.setTextSize(TypedValue.COMPLEX_UNIT_SP, SELECTOR_TITLE_SP)
-            } else {
-                SpotType.apply(name, SpotType.Role.HOST)
-            }
+            page.visibility = if (value) GONE else VISIBLE
+            SpotType.apply(name, SpotType.Role.COMPUTER_HEADER)
         }
     internal val arrow = text(R.color.spot_text).apply {
         text = " ▾"
@@ -45,7 +42,7 @@ internal class HostHeaderView(
         visibility = GONE
     }
     val icon = ComputerIconView(context)
-    val name = text(R.color.spot_text)
+    val name = text(R.color.spot_text).apply { SpotType.apply(this, SpotType.Role.COMPUTER_HEADER) }
     val page = text(R.color.spot_text_secondary)
     var onLongPress: () -> Unit = {}
 
@@ -126,7 +123,7 @@ internal class HostHeaderView(
         page.measure(free, free)
         arrow.measure(free, free)
         name.measure(free, free)
-        rowHeight = maxOf(name.measuredHeight, page.measuredHeight)
+        rowHeight = maxOf(name.measuredHeight, if (selectorMode) arrow.measuredHeight else page.measuredHeight)
         icon.setSizePx(rowHeight)
         icon.measure(free, free)
         return rowHeight
@@ -136,7 +133,7 @@ internal class HostHeaderView(
         widthMeasureSpec: Int,
         heightMeasureSpec: Int,
     ) {
-        val suffixWidth = page.measuredWidth + if (selectorMode) arrow.measuredWidth else 0
+        val suffixWidth = if (selectorMode) arrow.measuredWidth else page.measuredWidth
         val nameRoom = (rowHalf * 2 - icon.measuredWidth - GAP - suffixWidth).toInt().coerceAtLeast(0)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         // Native ellipsis leaves the unused tail of the available width blank. Fit that width to the
@@ -157,11 +154,12 @@ internal class HostHeaderView(
         r: Int,
         b: Int,
     ) {
-        val total = icon.measuredWidth + GAP + name.measuredWidth + page.measuredWidth +
-            if (selectorMode) arrow.measuredWidth else 0
+        val total = icon.measuredWidth + GAP + name.measuredWidth +
+            if (selectorMode) arrow.measuredWidth else page.measuredWidth
         var x = (rowCenterX - total / 2f).toInt()
         val top = rowTop.toInt()
-        for (child in listOf(icon, name, page, arrow)) {
+        // Center only the visible selector contents; connection state never changes their width.
+        for (child in listOf(icon, name, page, arrow).filter { it.visibility != GONE }) {
             val y = top + (rowHeight - child.measuredHeight) / 2
             child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
             x += child.measuredWidth + if (child === icon) GAP else 0
@@ -195,6 +193,5 @@ internal class HostHeaderView(
     companion object {
         const val LONG_PRESS_MILLIS = 3_000L
         const val GAP = 6
-        const val SELECTOR_TITLE_SP = 28f
     }
 }

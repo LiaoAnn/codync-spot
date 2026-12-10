@@ -13,4 +13,14 @@
     <string name="selector_duplicate">%1$s，電腦 %2$d</string>
     <string name="selector_last_update">最後更新 %1$s</string>
     <string name="selector_never_updated">尚無更新紀錄</string>
+    <string name="selector_pairing_revoked">需重新配對（已被移除）</string>
+    <string name="selector_pairing_expired">需重新配對（已過期）</string>
+    <string name="selector_pairing_identity">需重新配對（身分變更）</string>
+    <string name="selector_pairing_guide">請在電腦產生新配對連結</string>
+    <string name="selector_update_host">需更新電腦端\n請在電腦更新程式</string>
+    <string name="selector_update_app">需更新此 App\n請安裝新版 Spot Bot</string>
+    <string name="selector_loading_short">讀取中</string>
+    <string name="selector_offline_compact">連不上 · %1$s</string>
+    <string name="selector_update_host_short">需更新電腦端</string>
+    <string name="selector_update_app_short">需更新此 App</string>
 </resources>

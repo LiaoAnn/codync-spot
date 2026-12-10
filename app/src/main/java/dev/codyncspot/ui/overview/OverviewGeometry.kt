@@ -115,13 +115,15 @@ internal object OverviewGeometry {
         count: Int,
         top: Float,
         labelHeight: Float,
+        minimumAvatar: Int = MIN_AVATAR,
     ): GridPlan {
         require(count in 1..MAX_CELLS)
+        require(minimumAvatar in 1..MAX_AVATAR)
         val grid = Grid(viewport, anchorX, anchorY, ROWS, top, labelHeight)
-        for (size in MAX_AVATAR downTo MIN_AVATAR step STEP) {
+        for (size in MAX_AVATAR downTo minimumAvatar step STEP) {
             grid.place(size, strict = true)?.let { return it.copy(slots = it.slots.take(count)) }
         }
-        val fallback = checkNotNull(grid.place(MIN_AVATAR, strict = false))
+        val fallback = checkNotNull(grid.place(minimumAvatar, strict = false))
         return fallback.copy(slots = fallback.slots.take(count))
     }
 

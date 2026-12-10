@@ -106,14 +106,12 @@ class HostSelectorIntegrationTest {
         val presentation = shown()
         val screen = presentation.screen
         screen.showOverviewPage(1)
-        val anchor = screen.selection.projection.pages[1].slots.first()!!.key
         screen.requestSelector()
         presentation.bind(withNewAttentionBot())
         assertEquals(7, screen.selection.projection.bots.size)
         screen.handleBack()
         assertEquals(8, screen.selection.projection.bots.size)
-        val at = (screen.route as ShellRoute.Overview).pageIndex
-        assertTrue(screen.selection.projection.pages[at].slots.any { it?.key == anchor })
+        assertEquals("#84: the latest snapshot keeps the page", 1, (screen.route as ShellRoute.Overview).pageIndex)
     }
 
     @Test fun cellDownKeepsItsIdentityAcrossAReorderUntilRelease() {
@@ -207,22 +205,24 @@ class HostSelectorIntegrationTest {
         assertEquals(null, screen.overlay.screen)
     }
 
-    @Test fun fixedUpperPageCountFollowsAllAndSingleScopes() {
+    @Test fun paginationStaysInTheFooterForAllAndSingleScopes() {
         val screen = shown().screen
         fun counter(): String {
             val page = screen.overviewPager.pageAt(screen.overviewPager.currentIndex)!!.view as OverviewPageView
             return page.headerPage.text.toString()
         }
-        val context = screen.context
-        assertEquals(context.getString(R.string.overview_page, 1, 2), counter())
+        assertEquals("", counter())
+        assertEquals("1/2", screen.indicator.label)
         screen.showOverviewPage(1)
-        assertEquals(context.getString(R.string.overview_page, 2, 2), counter())
+        assertEquals("", counter())
+        assertEquals("2/2", screen.indicator.label)
         screen.requestSelector()
         menu(screen).rows.last().performClick()
-        assertEquals(context.getString(R.string.overview_page, 1, 1), counter())
+        assertEquals("", counter())
+        assertEquals(View.GONE, screen.indicator.visibility)
     }
 
-    @Test fun healthNoticeRevealsAnUncachedHostWithoutChangingAllScope() {
+    @Test fun headerWarningRevealsAnUncachedHostWithoutChangingAllScope() {
         val target = SpotFixtures.work.copy(id = HostId("uncached-target"), name = "離線目標")
         val extra = SpotFixtures.mine.copy(id = HostId("healthy-extra"), name = "另一台")
         val state = SpotFixtures.twoHosts.copy(
@@ -239,7 +239,8 @@ class HostSelectorIntegrationTest {
         )
         val screen = shown(state).screen
         val page = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
-        assertTrue(page.notice.performClick())
+        assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
+        assertTrue(page.header.performClick())
         idle(60)
         assertTrue(screen.selectorOpen)
         assertEquals(View.VISIBLE, menu(screen).rows.last().visibility)
