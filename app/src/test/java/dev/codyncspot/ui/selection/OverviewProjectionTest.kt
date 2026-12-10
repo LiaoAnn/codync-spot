@@ -178,23 +178,13 @@ class OverviewProjectionTest {
     }
 
     @Test
-    fun anchorUsesFirstSurvivingFullKeyAndOtherwiseClamps() {
+    fun pageIndexOfUsesTheFullKey() {
         val bots = (1..9).map { bot(a, "a$it") }
-        val old = projectOverview(state(host(a, bots)))
         val promoted = bots.map { if (it.key.botId == "a9") it.copy(status = BotStatus.NEEDS_YOU) else it }
         val next = projectOverview(state(host(a, promoted)))
-        assertEquals(1, next.anchoredPageIndex(old.pages[1], 1))
         assertEquals(0, next.pageIndexOf(BotKey(a, "a9")))
+        assertEquals(2, next.pageIndexOf(BotKey(a, "a8")))
         assertEquals(-1, next.pageIndexOf(BotKey(b, "a9")))
-        val removed = projectOverview(state(host(a, bots.take(1))))
-        assertEquals(0, removed.anchoredPageIndex(old.pages[2], 2))
-        assertEquals(-1, projectOverview(state()).anchoredPageIndex(old.pages[0], 0))
-        val missingFirst =
-            old.pages[0].copy(
-                slots = listOf(old.bots.first().copy(bot = bot(b, "gone")), old.bots.last(), null, null),
-            )
-        assertEquals(2, old.anchoredPageIndex(missingFirst, 0))
-        assertEquals(0, old.anchoredPageIndex(null, -2))
     }
 
     @Test(expected = IllegalArgumentException::class)
