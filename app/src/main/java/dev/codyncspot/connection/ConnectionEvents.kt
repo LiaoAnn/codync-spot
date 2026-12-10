@@ -5,6 +5,9 @@ package dev.codyncspot.connection
  * crypto took. Numbers only: no address, key or name is ever passed. Called from connection threads.
  */
 interface ConnectionEvents {
+    /** Fresh observer for a reconnect/session, distinct from the legacy first-value summary. */
+    fun newAttempt(): AttemptTrace = AttemptTrace.NONE
+
     /** A WebSocket to one of the host's addresses opened. */
     fun socketOpened() = Unit
 

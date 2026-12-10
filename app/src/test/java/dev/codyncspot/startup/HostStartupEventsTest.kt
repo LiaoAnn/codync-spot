@@ -10,6 +10,19 @@ class HostStartupEventsTest {
     private val timeline = StartupTimeline({ now })
 
     @Test
+    fun recreatingConnectionKeepsAttemptSequenceAndBoundsLogs() {
+        val lines = mutableListOf<String>()
+        val events = HostStartupEvents(timeline, lines::add)
+        repeat(100) {
+            events.forHost(HostId("private-computer")).newAttempt()
+                .mark(dev.codyncspot.connection.AttemptTrace.Phase.START)
+        }
+        assertEquals(3, lines.size)
+        assertEquals(listOf("a1", "a2", "a3"), lines.map { it.split(' ')[1] })
+        assertFalse(lines.joinToString().contains("private"))
+    }
+
+    @Test
     fun eachComputersStepsAreNumberedInConnectionOrderWithoutIds() {
         timeline.beginCold(0)
         val events = HostStartupEvents(timeline)

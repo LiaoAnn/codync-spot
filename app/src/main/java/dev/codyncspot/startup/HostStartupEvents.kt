@@ -1,5 +1,6 @@
 package dev.codyncspot.startup
 
+import dev.codyncspot.connection.AttemptTrace
 import dev.codyncspot.connection.ConnectionEvents
 import dev.codyncspot.model.HostId
 import java.util.concurrent.ConcurrentHashMap
@@ -13,19 +14,31 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class HostStartupEvents(
     private val timeline: StartupTimeline,
+    private val traceLog: (String) -> Unit = {},
 ) {
     private val labels = ConcurrentHashMap<HostId, String>()
     private val next = AtomicInteger(1)
+    private val observers = ConcurrentHashMap<HostId, ConnectionEvents>()
 
     fun forHost(id: HostId): ConnectionEvents {
         val label = labels.getOrPut(id) { "h${next.getAndIncrement()}" }
-        return Events(label)
+        return observers.getOrPut(id) { Events(label) }
     }
 
     private inner class Events(
         private val label: String,
     ) : ConnectionEvents {
         private val failed = AtomicInteger()
+        private val attempts = AtomicInteger()
+
+        override fun newAttempt(): AttemptTrace {
+            val attempt = attempts.incrementAndGet()
+            return if (attempt <= MAX_ATTEMPTS) {
+                AttemptTrace(label.drop(1).toInt(), attempt, log = traceLog)
+            } else {
+                AttemptTrace.NONE
+            }
+        }
 
         private fun at(step: String) = timeline.detail("$label.$step", "${timeline.sinceStart()}ms")
 
@@ -48,5 +61,9 @@ class HostStartupEvents(
         override fun helloAnswered() = at("hello")
 
         override fun rosterReady() = at("roster")
+    }
+
+    private companion object {
+        const val MAX_ATTEMPTS = 3
     }
 }
