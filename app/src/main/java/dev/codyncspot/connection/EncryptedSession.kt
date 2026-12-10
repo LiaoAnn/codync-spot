@@ -91,6 +91,7 @@ internal class EncryptedSession(
     private val pairing: Boolean,
     private val scope: CoroutineScope,
     private val onReceived: () -> Unit = {},
+    private val trace: AttemptTrace = AttemptTrace.NONE,
 ) {
     /** Why this session ended; completes once. */
     val ended = CompletableDeferred<Throwable>()
@@ -99,15 +100,19 @@ internal class EncryptedSession(
     private val ids = Any()
     private var lastId = 0L
     private var paired = false
+
+    @Volatile private var helloId: Long? = null
     private val calls = ConcurrentHashMap<Long, CompletableDeferred<JsonElement>>()
-    private val streams = ConcurrentHashMap<Long, Channel<JsonObject>>()
+    private val streams = ConcurrentHashMap<Long, Channel<Event>>()
     private val reader: Job = scope.launch { read() }
 
     /** A subscription's [events]: closed normally at the host's `end`, with the error otherwise. */
     class Subscription(
         val id: Long,
-        val events: ReceiveChannel<JsonObject>,
+        val events: ReceiveChannel<Event>,
     )
+
+    class Event(val body: JsonObject, val plaintextBytes: Int)
 
     /** Calls [method] and returns its `ok`; an [RpcError] for its `err`. */
     suspend fun call(
@@ -122,6 +127,10 @@ internal class EncryptedSession(
         val id = nextId()
         val result = CompletableDeferred<JsonElement>()
         calls[id] = result
+        if (method == "hello") {
+            helloId = id
+            trace.mark(AttemptTrace.Phase.HELLO_QUEUED)
+        }
         try {
             failIfEnded()
             send(
@@ -131,8 +140,10 @@ internal class EncryptedSession(
                     put("b", body)
                 },
             )
+            if (method == "hello") trace.mark(AttemptTrace.Phase.HELLO_WRITTEN)
             return deadline(timeoutMillis, method) { result.await() }
         } finally {
+            helloId = null
             // An answer that never came: tell the host to drop it. Never on a pairing channel, which takes only `pair`.
             if (calls.remove(id) != null && !pairing) cancelRemote(id)
         }
@@ -142,7 +153,7 @@ internal class EncryptedSession(
     suspend fun subscribeEvents(since: Long): Subscription {
         check(!pairing) { "A pairing channel takes only pair" }
         val id = nextId()
-        val events = Channel<JsonObject>(EVENT_BUFFER)
+        val events = Channel<Event>(EVENT_BUFFER)
         streams[id] = events
         failIfEnded()
         send(
@@ -158,6 +169,7 @@ internal class EncryptedSession(
                 )
             },
         )
+        trace.mark(AttemptTrace.Phase.SUBSCRIBE_SENT)
         return Subscription(id, events)
     }
 
@@ -231,7 +243,11 @@ internal class EncryptedSession(
     @Suppress("TooGenericExceptionCaught") // Whatever stops the reader ends the session with that reason.
     private suspend fun read() {
         try {
-            while (true) handleWire(parseObject(socket.receive()))
+            while (true) {
+                val received = socket.receive()
+                if (helloId != null) trace.mark(AttemptTrace.Phase.HELLO_FIRST_WIRE)
+                handleWire(parseObject(received))
+            }
         } catch (error: CancellationException) {
             fail(IOException("Session closed"))
             throw error
@@ -242,16 +258,20 @@ internal class EncryptedSession(
 
     private suspend fun handleWire(wire: JsonObject) {
         when (wire.text("t")) {
-            "f" -> codec.open(Frame.parse(wire))?.let { handleInner(parseObject(it.toString(Charsets.UTF_8))) }
+            "f" -> codec.open(Frame.parse(wire))?.let {
+                val message = parseObject(it.toString(Charsets.UTF_8))
+                handleInner(message, it.size)
+            }
             // A plain reject after the handshake comes just before the close that says what it means.
             "reject" -> Unit
             else -> malformed("Unexpected channel message")
         }
     }
 
-    private suspend fun handleInner(message: JsonObject) {
+    private suspend fun handleInner(message: JsonObject, plaintextBytes: Int) {
         val id = (message["id"] as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull
         if (id == null || id !in 1..MAX_ID) malformed("Bad RPC id")
+        traceHelloReply(id, message)
         onReceived()
         when {
             "ev" in message -> {
@@ -259,7 +279,7 @@ internal class EncryptedSession(
                     ?: malformed("An event is an object")
                 // Waiting here slows the reader instead of dropping catch-up; a cancelled subscription drops it.
                 try {
-                    streams[id]?.send(event)
+                    streams[id]?.send(Event(event, plaintextBytes))
                 } catch (_: ClosedSendChannelException) {
                     // Unsubscribed meanwhile.
                 } catch (_: CancellationException) {
@@ -287,6 +307,10 @@ internal class EncryptedSession(
         for (key in calls.keys) calls.remove(key)?.completeExceptionally(error)
         for (key in streams.keys) streams.remove(key)?.close(error)
         socket.close(closeCode(error))
+    }
+
+    private fun traceHelloReply(id: Long, message: JsonObject) {
+        if (id == helloId && ("ok" in message || "err" in message)) trace.mark(AttemptTrace.Phase.HELLO_DECRYPTED)
     }
 
     companion object {

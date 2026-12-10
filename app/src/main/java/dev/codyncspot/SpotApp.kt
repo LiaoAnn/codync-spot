@@ -62,7 +62,11 @@ open class SpotApp : Application() {
     open val repository: SpotRepository by lazy {
         SpotRepositoryImpl(
             AndroidCredentialStore(this),
-            HostConnectionFactoryImpl(clock, dialer, events = HostStartupEvents(startup)::forHost),
+            HostConnectionFactoryImpl(
+                clock,
+                dialer,
+                events = HostStartupEvents(startup) { android.util.Log.i("SpotAttempt", it) }::forHost,
+            ),
             PairerImpl(dialer, clock),
             pairingInbox,
             clock,

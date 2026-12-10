@@ -159,6 +159,8 @@ internal class HostConnectionImpl(
     private suspend fun attempt(gen: Long): Next =
         try {
             coroutineScope {
+                val trace = events.newAttempt()
+                trace.mark(AttemptTrace.Phase.START)
                 val session = try {
                     connector.connect(
                         target,
@@ -167,6 +169,7 @@ internal class HostConnectionImpl(
                         scope = this,
                         onReceived = { seen(gen) },
                         events = events,
+                        trace = trace,
                     )
                 } catch (error: CancellationException) {
                     throw error
@@ -175,7 +178,7 @@ internal class HostConnectionImpl(
                 }
                 try {
                     policy.onConnected()
-                    follow(session, gen)
+                    follow(session, gen, trace)
                 } finally {
                     session.close()
                 }
@@ -209,6 +212,7 @@ internal class HostConnectionImpl(
     private suspend fun follow(
         session: EncryptedSession,
         gen: Long,
+        trace: AttemptTrace,
     ): Nothing {
         val hello = session.call("hello", buildJsonObject {}, connector.timing.callMillis) as? JsonObject
             ?: malformed("hello answered without an object")
@@ -216,6 +220,7 @@ internal class HostConnectionImpl(
             throw ProtocolException(ProtocolException.Kind.IdentityChanged, "Another computer answered")
         }
         events.helloAnswered()
+        trace.mark(AttemptTrace.Phase.HELLO_COMPLETED)
         update(gen) {
             it.copy(
                 host = HostRef(
@@ -229,7 +234,7 @@ internal class HostConnectionImpl(
         var since = roster.rev
         while (true) {
             val subscription = session.subscribeEvents(since)
-            if (!consume(subscription, gen)) throw IOException("The host ended the events stream")
+            if (!consume(subscription, gen, trace)) throw IOException("The host ended the events stream")
             // `resync`: drop this stream, forget everything and start again from 0 (data/Roster.kt).
             session.unsubscribe(subscription)
             roster.reset()
@@ -241,12 +246,15 @@ internal class HostConnectionImpl(
     private suspend fun consume(
         subscription: EncryptedSession.Subscription,
         gen: Long,
+        trace: AttemptTrace,
     ): Boolean {
         for (event in subscription.events) {
-            when (val result = roster.apply(event)) {
+            if (trace.collecting) trace.event(event.plaintextBytes)
+            when (val result = roster.apply(event.body)) {
                 RosterResult.Loading -> update(gen) { it.copy(rosterReady = false) }
                 is RosterResult.Ready -> {
                     events.rosterReady()
+                    if (trace.collecting) trace.ready()
                     update(gen) { it.copy(bots = result.bots, rosterReady = true) }
                 }
                 RosterResult.ResyncRequested -> return true
