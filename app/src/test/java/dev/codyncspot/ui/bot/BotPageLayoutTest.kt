@@ -44,12 +44,31 @@ class BotPageLayoutTest {
         val page = page(SpotFixtures.mineBots[2], mine)
         assertFits(page, "normal")
         val character = bounds(page.avatar.view)
-        assertTrue("character ${character.width()} px must stay within the moderate cap", character.width() in 180..200)
+        assertEquals("requested 1.2x of the former 200px cap", 240, character.width())
         assertEquals(character.width(), character.height())
         // The text ends right at the indicator's line, and starts right below the character.
         val lowest = BotPageTestKit.shown(page).maxOf { it.bottom }
         assertTrue("text ends at $lowest", lowest in 360..450)
         assertTrue("gap ${page.nameView.top - character.bottom}", page.nameView.top - character.bottom in 10..16)
+    }
+
+    @Test
+    fun connectionNoticesDoNotMoveOrResizeTheCachedCharacterAtEitherFont() {
+        for (scale in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val bot = SpotFixtures.workBots.first()
+            val ready = SpotFixtures.host(SpotFixtures.work, SpotFixtures.workBots)
+            val page = page(bot, ready)
+            val original = bounds(page.avatar.view)
+            val name = bounds(page.nameView)
+            for (link in listOf(HostLink.Offline, HostLink.Connecting, HostLink.Connected)) {
+                page.bind(bot, ready.copy(link = link))
+                measure(page)
+                assertEquals("font $scale $link character", original, bounds(page.avatar.view))
+                assertEquals("font $scale $link name", name, bounds(page.nameView))
+                assertFits(page, "font $scale $link")
+            }
+        }
     }
 
     @Test
@@ -69,7 +88,7 @@ class BotPageLayoutTest {
         assertTrue("name ellipsized", name.getEllipsisCount(1) > 0)
         assertEquals(1, page.hostView.layout.lineCount)
         assertTrue("host ellipsized", page.hostView.layout.getEllipsisCount(0) > 0)
-        assertTrue("character ${page.characterSize}", page.characterSize in 180..200)
+        assertTrue("character ${page.characterSize}", page.characterSize in 180..240)
     }
 
     @Test
@@ -88,7 +107,7 @@ class BotPageLayoutTest {
                 "1.3 $label name is ${page.nameView.textSize} px",
                 kotlin.math.abs(page.nameView.textSize - 25 * 1.3f) < 0.5f, // Design 2c (#68).
             )
-            assertTrue("1.3 $label host is ${page.hostView.textSize} px", page.hostView.textSize >= 20 * 1.3f - 0.5f)
+            assertTrue("1.3 $label host is ${page.hostView.textSize} px", page.hostView.textSize >= 18 * 1.3f - 0.5f)
             if (label == "long") assertTrue("1.3 shrinks the character", page.characterSize <= normal)
         }
     }
@@ -103,9 +122,8 @@ class BotPageLayoutTest {
         )) {
             val page = page(longBot, longHost.copy(link = link, lastSeenMillis = SpotFixtures.NOW - 86_400_000L))
             assertFits(page, "$link")
-            assertEquals(View.VISIBLE, page.noteView.visibility)
-            assertTrue(page.noteView.top >= page.header.bottom)
-            assertTrue(page.noteView.bottom <= page.avatar.view.top)
+            assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
+            assertTrue(!page.connectionNote.isNullOrEmpty())
         }
     }
 
@@ -126,6 +144,25 @@ class BotPageLayoutTest {
     }
 
     @Test
+    fun shrinkingForBurnInKeepsTheNominalCharacterCentreAtBothFonts() {
+        for (scale in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val page = page(longBot, longHost.copy(link = HostLink.Offline))
+            val original = bounds(page.avatar.view)
+            for (dx in listOf(-4, 0, 4)) {
+                for (dy in listOf(-4, 0, 4)) {
+                    page.setRoundViewport(240f - dx, 240f - dy, 240f, 450f - dy)
+                    measure(page)
+                    val actual = bounds(page.avatar.view)
+                    assertEquals("font $scale ($dx,$dy) x", original.exactCenterX(), actual.exactCenterX(), 0.01f)
+                    assertEquals("font $scale ($dx,$dy) y", original.exactCenterY(), actual.exactCenterY(), 0.01f)
+                    assertFits(page, "font $scale ($dx,$dy)")
+                }
+            }
+        }
+    }
+
+    @Test
     fun aContentBottomBelowTheIndicatorLineNeverSqueezesTheLastRow() {
         for (bottom in listOf(470f, 480f, 600f)) {
             val page = page(longBot, longHost.copy(link = HostLink.Offline))
@@ -133,9 +170,9 @@ class BotPageLayoutTest {
             measure(page)
             assertFits(page, "bottom $bottom")
             // "最後更新 M/d HH:mm" still reads in full on one line.
-            assertEquals("bottom $bottom", 2, page.noteView.layout.lineCount)
-            assertEquals("bottom $bottom", 0, page.noteView.layout.getEllipsisCount(1))
-            assertTrue("bottom $bottom: lowest row at ${page.noteView.bottom}", page.noteView.bottom <= 450)
+            assertTrue(page.connectionNote.toString().contains("最後更新"))
+            assertTrue(page.contentDescription.toString().contains("最後更新"))
+            assertTrue("bottom $bottom: name stays above footer", page.nameView.bottom <= 450)
         }
     }
 

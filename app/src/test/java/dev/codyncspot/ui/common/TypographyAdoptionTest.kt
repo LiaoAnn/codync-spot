@@ -78,6 +78,6 @@ class TypographyAdoptionTest {
     fun singleBotHostHeaderUsesTheRegularFace() {
         val host = SpotFixtures.host(SpotFixtures.mine, SpotFixtures.mineBots)
         val header = BotHostHeaderView(context).apply { bind(host) }
-        assertSpot("host", header.name, 20f)
+        assertSpot("host", header.name, 18f)
     }
 }

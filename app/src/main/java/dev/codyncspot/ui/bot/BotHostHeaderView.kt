@@ -17,7 +17,7 @@ internal class BotHostHeaderView(context: Context) : ViewGroup(context) {
         isSingleLine = true
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        SpotType.apply(this, SpotType.Role.HOST)
+        SpotType.apply(this, SpotType.Role.COMPUTER_HEADER)
     }
 
     init {
@@ -37,7 +37,9 @@ internal class BotHostHeaderView(context: Context) : ViewGroup(context) {
         name.measure(free, free)
         icon.setSizePx(name.measuredHeight)
         icon.measure(free, free)
-        val room = (MeasureSpec.getSize(widthMeasureSpec) - icon.measuredWidth - GAP).coerceAtLeast(0)
+        val room = (
+            MeasureSpec.getSize(widthMeasureSpec) - icon.measuredWidth - GAP
+            ).coerceAtLeast(0)
         name.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), free)
         setMeasuredDimension(
             icon.measuredWidth + GAP + name.measuredWidth,
