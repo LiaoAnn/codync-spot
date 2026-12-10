@@ -217,15 +217,18 @@ look: is anything important cut by the circle, and is space near the edge wasted
 1. `./dev/check` passes (lint, unit tests, round screenshots, build).
 2. Behaviour change: a unit test that fails without your change.
 3. UI change: `./dev/round-shots`, open every PNG and go through the checklist in skill
-   `round-screen-ui` (add a test in `RoundScreenshotTest` for a new screen or state).
+   `round-screen-ui` (add a test in `RoundScreenshotTest` for a new screen or state). Then **another
+   agent** does that skill's visual design review of every PNG before the owner sees any image; fix
+   what fails and review again. The PR lists the review's result item by item.
 4. Protocol change: unit tests with the upstream vectors + an end-to-end run against `./dev/testhost`.
 5. Report what you did, how you checked it (commands and their exit codes, the PNG paths), and what is
    left for the owner on the real Spot (immersive mode, touch, speed).
 6. Before merge, complete section 7's review and ensure required checks and CI pass.
    A UI change alters round screenshot output or what the Spot shows (layout, colours, text, animation).
    **UI changes need the owner's explicit approval:** first send the owner the `./dev/round-shots`
-   PNGs and an explanation of the screen changes, then wait for approval before merging, even when
-   every check is green. If the UI changes again, send updated screenshots and obtain approval again.
+   PNGs (only after item 3's visual review passed; normal font scale only, no zip) and an explanation
+   of the screen changes, then wait for approval before merging, even when every check is green.
+   If the UI changes again, send updated screenshots and obtain approval again.
    Non-UI PRs may merge after review and passing checks/CI, subject to the other owner-only rules.
 
 ## 7. Work tracking and parallel development (GitHub Issues)
