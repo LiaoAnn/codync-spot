@@ -569,7 +569,8 @@ class SpotScreenView internal constructor(
                 applyDrag(fromOffset + exit * f)
                 // Out faster than the overview comes in, so the two never read as one busy screen.
                 outgoing.alpha = fromAlpha * (1f - f) * (1f - f)
-                indicator.alpha = f
+                // Keep the fixed dots out until the outgoing bot content is gone (#91).
+                indicator.alpha = 0f
             }
         }
         animation.addListener(object : AnimatorListenerAdapter() {
@@ -597,8 +598,9 @@ class SpotScreenView internal constructor(
         botPager.scaleX = 1f - DRAG_SHRINK * progress
         botPager.scaleY = botPager.scaleX
         botPager.alpha = 1f - DRAG_FADE * progress
-        // The bot page's dots step aside before its name reaches them; gone at the completion distance.
-        indicator.alpha = 1f - (progress * DOWN_FRACTION_OF_SCREEN).coerceAtMost(1f)
+        // Navigation chrome yields for the whole vertical phase, including a caught or reversed drag.
+        // Restoring only at rest avoids depending on name height, font scale or a distance threshold.
+        indicator.alpha = if (dragging || dragOffset > 0f) 0f else 1f
     }
 
     private fun followDrag(offset: Float) {
@@ -615,7 +617,10 @@ class SpotScreenView internal constructor(
         dragBase = 0f
         stopSpring()
         val from = dragOffset
-        if (from == 0f) return
+        if (from == 0f) {
+            applyDrag(0f)
+            return
+        }
         if (!gateOpen || transition != null || !ValueAnimator.areAnimatorsEnabled()) {
             resetDrag()
             return
@@ -892,7 +897,7 @@ class SpotScreenView internal constructor(
         const val INDICATOR_GAP = 4f
 
         // #73: at a full screen down the page is 10 % smaller and 40 % fainter; it leaves by another 1/8 to 1/4 screen.
-        // The page dots fade out over the first quarter screen.
+        // Page dots stay hidden during a vertical drag, spring-back and completed exit (#91).
         const val DRAG_SHRINK = 0.1f
         const val DRAG_FADE = 0.4f
         const val DRAG_EXIT_FRACTION = 4f
