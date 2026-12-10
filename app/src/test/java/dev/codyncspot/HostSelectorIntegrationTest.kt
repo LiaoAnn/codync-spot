@@ -106,14 +106,12 @@ class HostSelectorIntegrationTest {
         val presentation = shown()
         val screen = presentation.screen
         screen.showOverviewPage(1)
-        val anchor = screen.selection.projection.pages[1].slots.first()!!.key
         screen.requestSelector()
         presentation.bind(withNewAttentionBot())
         assertEquals(7, screen.selection.projection.bots.size)
         screen.handleBack()
         assertEquals(8, screen.selection.projection.bots.size)
-        val at = (screen.route as ShellRoute.Overview).pageIndex
-        assertTrue(screen.selection.projection.pages[at].slots.any { it?.key == anchor })
+        assertEquals("#84: the latest snapshot keeps the page", 1, (screen.route as ShellRoute.Overview).pageIndex)
     }
 
     @Test fun cellDownKeepsItsIdentityAcrossAReorderUntilRelease() {

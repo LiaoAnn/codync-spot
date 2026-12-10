@@ -22,9 +22,8 @@ class ShellNavigationTest {
         assertEquals(ShellNavigation.START, ShellNavigation.backFrom(projection.bots.first().key, empty))
     }
 
-    @Test fun overviewStoresAFullKeyAnchorAndClamps() {
+    @Test fun overviewIsAPageNumberClampedToTheLastPage() {
         val page = ShellNavigation.overviewAt(projection, 99)
         assertEquals(1, page.pageIndex)
-        assertEquals(projection.pages[1].slots.first()!!.key, page.anchor)
     }
 }

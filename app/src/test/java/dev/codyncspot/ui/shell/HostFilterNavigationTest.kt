@@ -97,7 +97,7 @@ class HostFilterNavigationTest {
         assertEquals(one.filter, two.filter)
     }
 
-    @Test fun overviewUpdatesAnchorTheFirstSurvivingFullKey() {
+    @Test fun overviewUpdatesKeepThePageNumber() {
         val mine = SpotFixtures.mine
         val original = (1..8).map { SpotFixtures.bot(mine, "b$it", "Bot $it", position = it) }
         val session = HostFilterSession(Store())
@@ -111,8 +111,8 @@ class HostFilterNavigationTest {
             PairingState.Idle,
         )
         session.bind(shifted)
-        assertEquals(2, (session.route as ShellRoute.Overview).pageIndex)
         assertEquals(original[4].key, session.projection.pages[2].slots.first()!!.key)
+        assertEquals("#84: new bots never page the overview", 1, (session.route as ShellRoute.Overview).pageIndex)
     }
 
     @Test fun botTraversalFreezesKeysRemovesKeysAndReturnsToLatestMixedPage() {

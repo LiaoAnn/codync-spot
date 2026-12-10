@@ -31,7 +31,6 @@ internal class HostFilterSession(private val store: HostFilterStore) {
     fun bind(state: SpotState, initialized: Boolean = true) {
         this.state = state
         val normalized = normalizeHostFilter(filter, state.hosts, initialized)
-        val previous = projection
         if (normalized != filter) {
             filter = normalized
             persist()
@@ -39,7 +38,7 @@ internal class HostFilterSession(private val store: HostFilterStore) {
             route = ShellNavigation.START
         }
         projection = projectOverview(state, filter)
-        route = ShellNavigation.reconcile(route, previous, projection, traversal.orEmpty())
+        route = ShellNavigation.reconcile(route, projection, traversal.orEmpty())
         if (route is ShellRoute.Overview) traversal = null
         val alive = projection.bots.associateBy { it.key }
         traversal = traversal?.filter { it in alive }
