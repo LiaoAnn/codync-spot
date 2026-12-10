@@ -169,6 +169,7 @@ class SpotScreenView internal constructor(
         botPager.onSwipeDown = { backToOverview(fromDrag = true) }
         botPager.onDownDrag = { dy -> followDrag(dragBase + dy) }
         botPager.onDownDragCancelled = { springBack() }
+        botPager.downDragBase = { dragBase }
         botPager.setAccessibilityAction(
             R.id.shell_action_back_to_overview,
             context.getString(R.string.shell_action_back_to_overview),
@@ -566,7 +567,9 @@ class SpotScreenView internal constructor(
             incoming.alpha = f
             if (dragExit) {
                 applyDrag(fromOffset + exit * f)
-                outgoing.alpha = fromAlpha * (1f - f)
+                // Out faster than the overview comes in, so the two never read as one busy screen.
+                outgoing.alpha = fromAlpha * (1f - f) * (1f - f)
+                indicator.alpha = f
             }
         }
         animation.addListener(object : AnimatorListenerAdapter() {
@@ -594,6 +597,8 @@ class SpotScreenView internal constructor(
         botPager.scaleX = 1f - DRAG_SHRINK * progress
         botPager.scaleY = botPager.scaleX
         botPager.alpha = 1f - DRAG_FADE * progress
+        // The bot page's dots step aside before its name reaches them; gone at the completion distance.
+        indicator.alpha = 1f - (progress * DOWN_FRACTION_OF_SCREEN).coerceAtMost(1f)
     }
 
     private fun followDrag(offset: Float) {
@@ -887,6 +892,7 @@ class SpotScreenView internal constructor(
         const val INDICATOR_GAP = 4f
 
         // #73: at a full screen down the page is 10 % smaller and 40 % fainter; it leaves by another 1/8 to 1/4 screen.
+        // The page dots fade out over the first quarter screen.
         const val DRAG_SHRINK = 0.1f
         const val DRAG_FADE = 0.4f
         const val DRAG_EXIT_FRACTION = 4f

@@ -135,15 +135,18 @@ internal class HostHeaderView(
     }
 
     /**
-     * The page number keeps the width of its widest digits ('・8/8' for '・1/8'), so a new number never moves the
-     * name, icon or arrow (#72); the digits sit at the start of that slot.
+     * The page number keeps the width of its widest digits ('・8/8' for '・1/8', '・88/88' for '・9/10'), so a new
+     * number never moves the name, icon or arrow (#72); the digits sit at the start of that slot.
      */
     private fun pageSlotWidth(): Int {
         val text = page.text.toString()
         if (text.isEmpty()) return 0
         val paint = page.paint
         val widest = ('0'..'9').maxBy { paint.measureText(it.toString()) }
-        val widestText = text.map { if (it.isDigit()) widest else it }.joinToString("")
+        // Every number as long as the longest one ('・9/10' and '・10/10' both reserve '・88/88').
+        val digits = Regex("\\d+")
+        val longest = digits.findAll(text).maxOfOrNull { it.value.length } ?: 0
+        val widestText = text.replace(digits, widest.toString().repeat(longest))
         return ceil(paint.measureText(widestText)).toInt() + page.totalPaddingLeft + page.totalPaddingRight
     }
 

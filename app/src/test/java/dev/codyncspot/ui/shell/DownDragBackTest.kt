@@ -42,6 +42,8 @@ class DownDragBackTest {
         }
 
     private fun assertAtRest(page: View) {
+        val screen = page.parent.parent.parent as SpotScreenView
+        assertEquals("page dots back", 1f, screen.indicator.alpha, 0f)
         assertEquals(0f, page.translationY, 0f)
         assertEquals(1f, page.scaleX, 0f)
         assertEquals(1f, page.scaleY, 0f)
@@ -162,6 +164,24 @@ class DownDragBackTest {
         assertTrue(screen.route is ShellRoute.Bot)
         requireNotNull(animator(screen, "dragAnim")).end()
         assertAtRest(page)
+    }
+
+    @Test fun aCaughtPageCountsWhereItAlreadyWas() {
+        val screen = onBot()
+        val page = screen.botPager
+        val touch = Touch(screen)
+        val y = slowDown(touch, 110)
+        touch.up(240f, y, afterMs = 50)
+        assertTrue(screen.route is ShellRoute.Bot)
+        val spring = requireNotNull(animator(screen, "dragAnim"))
+        spring.currentPlayTime = spring.duration / 10
+        val caught = page.translationY
+        assertTrue("caught well down: $caught", caught > 60f)
+        // A new slow drag shorter than the threshold by itself, but the page ends up past it.
+        val more = slowDown(touch, 70)
+        assertTrue("shown past the threshold: ${page.translationY}", page.translationY > 120f)
+        touch.up(240f, more, afterMs = 50)
+        assertTrue("finishes from where the page is", screen.route is ShellRoute.Overview)
     }
 
     @Test fun flingingBackUpSpringsBack() {

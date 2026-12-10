@@ -221,6 +221,37 @@ class FixedHeaderStabilityTest {
         assertEquals(oldTop, at(nextName)[1])
     }
 
+    @Test fun aLongerPageNumberDoesNotMoveTheName() {
+        val many = SpotFixtures.twoHosts.copy(
+            hosts = listOf(
+                SpotFixtures.host(
+                    SpotFixtures.mine,
+                    (1..40).map { SpotFixtures.bot(SpotFixtures.mine, "b$it", "Bot $it", position = it) },
+                ),
+            ),
+        )
+        val presentation = SpotPresentation(RuntimeEnvironment.getApplication(), Clock { SpotFixtures.NOW })
+        presentation.bind(many)
+        host(presentation.screen)
+        val screen = presentation.screen
+        screen.applyBurnIn(0, 0)
+        screen.showOverviewPage(8)
+        idle(60)
+        val pager = screen.overviewPager
+        assertEquals(10, pager.adapter!!.count)
+        val chrome = chromes(pager).single()
+        val name = nameOf(chrome)
+        val number = texts(chrome).first { it.text.startsWith("・") }
+        assertEquals("・9/10", number.text.toString())
+        val place = at(name)
+        val touch = Touch(screen)
+        touch.down(440f, 240f)
+        touch.up(440f, 240f, 0)
+        idle(400)
+        assertEquals("・10/10", number.text.toString())
+        assertStill(pager, chrome, name, place, "page 10")
+    }
+
     @Test fun withoutAnimationsAChangedHeadingSwapsAtOnce() {
         val screen = shown()
         val pager = screen.botPager

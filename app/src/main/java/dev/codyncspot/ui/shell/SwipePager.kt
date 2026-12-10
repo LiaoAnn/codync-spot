@@ -83,6 +83,9 @@ class SwipePager(
     internal var releaseVelocityY = 0f
         private set
 
+    /** Where the dragged content already was when this swipe began (a caught spring-back): counts toward the end. */
+    var downDragBase: () -> Float = { 0f }
+
     /** A downward swipe ended without [onSwipeDown]: not far or fast enough, flung back up, or interrupted. */
     var onDownDragCancelled: () -> Unit = {}
 
@@ -506,7 +509,7 @@ class SwipePager(
                 settleTo(target, userChange = target != currentIndex)
             }
             Mode.VERTICAL -> {
-                val dy = event.rawY - downRawY
+                val dy = downDragBase() + event.rawY - downRawY
                 releaseVelocityY = vy
                 endTracking()
                 // Far enough or flung down; a flick back up keeps the page.
