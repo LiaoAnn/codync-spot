@@ -17,7 +17,8 @@ data class SpotState(
     fun indexOfBot(key: BotKey): Int = botsInOrder().indexOfFirst { it.key == key }
 
     /**
-     * The overview's pages: each holds up to [pageSize] bots of one host (so a page names one host), in [botOrder].
+     * Historical single-host pages for explicit legacy callers/tests, in [botOrder].
+     * Production uses ui.selection.projectOverview; these indices must never select a mixed-grid page.
      * A host with no bots (or no roster yet) still gets one empty page that shows its state.
      */
     fun overviewPages(pageSize: Int = OVERVIEW_PAGE_SIZE): List<OverviewPage> {
@@ -28,7 +29,7 @@ data class SpotState(
         }
     }
 
-    /** The index in [overviewPages] of the page holding [key], or -1. */
+    /** Historical index in [overviewPages], or -1; not an index in the production mixed projection. */
     fun pageIndexOf(
         key: BotKey,
         pageSize: Int = OVERVIEW_PAGE_SIZE,
@@ -47,7 +48,8 @@ data class SpotState(
 }
 
 /**
- * One overview page.
+ * Historical single-host overview data, retained for explicit legacy callers/tests.
+ * Production pagination uses [OverviewGridPage].
  *
  * @property pageInHost this page's index among [host]'s pages (from 0).
  * @property pagesInHost how many pages [host] has (at least 1).

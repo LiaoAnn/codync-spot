@@ -46,10 +46,12 @@ internal class DirectConnector(
         scope: CoroutineScope,
         onReceived: () -> Unit = {},
         events: ConnectionEvents = ConnectionEvents.NONE,
+        trace: AttemptTrace = AttemptTrace.NONE,
     ): EncryptedSession {
         if (target.urls.isEmpty()) throw IOException("No direct address")
-        val (socket, codec) = race(target, deviceKey, pair, events)
-        return EncryptedSession(socket, codec, pair, scope, onReceived).also { onReceived() }
+        val (socket, codec) = race(target, deviceKey, pair, events, trace)
+        trace.mark(AttemptTrace.Phase.RACE_FINALIZED)
+        return EncryptedSession(socket, codec, pair, scope, onReceived, trace).also { onReceived() }
     }
 
     private data class Won(
@@ -63,6 +65,7 @@ internal class DirectConnector(
         deviceKey: DeviceKey,
         pair: Boolean,
         events: ConnectionEvents,
+        trace: AttemptTrace,
     ): Won {
         var failure: Throwable? = null
         var winner: Won? = null
@@ -71,7 +74,7 @@ internal class DirectConnector(
                 val attempts = Channel<Result<Won>>(Channel.UNLIMITED) { it.getOrNull()?.socket?.close() }
                 val turn = Mutex()
                 val jobs = target.urls.map { url ->
-                    launch { attempt(url, Attempt(target, deviceKey, pair, turn, events), attempts) }
+                    launch { attempt(url, Attempt(target, deviceKey, pair, turn, events, trace), attempts) }
                 }
                 try {
                     withTimeoutOrNull(timing.raceMillis) {
@@ -79,6 +82,7 @@ internal class DirectConnector(
                             val outcome = attempts.receive()
                             outcome.getOrNull()?.let {
                                 winner = it
+                                trace.mark(AttemptTrace.Phase.RACE_WINNER)
                                 return@withTimeoutOrNull
                             }
                             val error = requireNotNull(outcome.exceptionOrNull())
@@ -105,6 +109,7 @@ internal class DirectConnector(
         val pair: Boolean,
         val turn: Mutex,
         val events: ConnectionEvents,
+        val trace: AttemptTrace,
     )
 
     @Suppress("TooGenericExceptionCaught") // Every failure of one address is reported to the race.
@@ -121,7 +126,10 @@ internal class DirectConnector(
             race.events.socketOpened()
             holding = withTimeoutOrNull(timing.handshakeGraceMillis) { race.turn.lock() } != null
             val codec =
-                handshake(open, race.target, race.deviceKey, race.pair, timing.welcomeMillis, race.events::secured)
+                handshake(open, race.target, race.deviceKey, race.pair, timing.welcomeMillis) { hello, finish ->
+                    race.trace.mark(AttemptTrace.Phase.SECURED)
+                    race.events.secured(hello, finish)
+                }
             // A winner keeps the turn: the race is over, no other handshake needs to start.
             holding = false
             attempts.send(Result.success(Won(open, codec)))
