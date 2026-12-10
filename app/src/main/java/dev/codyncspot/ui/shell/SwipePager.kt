@@ -281,6 +281,8 @@ class SwipePager(
             adapter!!.bind(page, index)
             pages[index] = page
             addView(page.view, 0) // under the fixed heading, which stays the last child
+            // At its place right away (a reused page still sits where it was); the next layout sizes it.
+            page.view.offsetLeftAndRight(index * pageWidth - pageScroll - page.view.left)
         }
     }
 
@@ -356,6 +358,8 @@ class SwipePager(
         pageScroll = x
         pages.values.forEach { it.view.offsetLeftAndRight(-delta) }
         invalidate() // the arrows fade with the scroll
+        // What a real scroll reports: accessibility's TYPE_VIEW_SCROLLED and scroll listeners (the view stays at 0).
+        onScrollChanged(x, 0, x - delta, 0)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

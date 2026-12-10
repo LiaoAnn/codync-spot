@@ -72,6 +72,11 @@ class HeaderFramePinTest {
             }
             if (node === pager) motion += listOf(pager.scrollX.toFloat(), pager.translationX)
             frames += moment to Frame(heading, place, motion)
+            // The pages themselves do move with the finger (not only a scroll value).
+            for (page in pager.livePages) {
+                val index = (0 until (pager.adapter?.count ?: 0)).first { pager.pageAt(it) === page }
+                assertEquals("page $index at $moment", index * pager.width - pager.pageScroll, page.view.left)
+            }
         }
     }
 
