@@ -9,7 +9,6 @@ import dev.codyncspot.fake.SpotFixtures
 import dev.codyncspot.model.PairFailure
 import dev.codyncspot.model.PairingState
 import dev.codyncspot.model.SpotState
-import dev.codyncspot.ui.overview.OverviewPageView
 import dev.codyncspot.ui.shell.SpotScreenView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -75,9 +74,7 @@ class RoundScreenshotTest {
 
     @Test fun hostTwo() = shoot("main-overview-host2", SpotFixtures.twoHosts) {
         it.showOverviewPage(
-            SpotFixtures.twoHosts.overviewPages().indexOfFirst { page ->
-                page.host.host.id == SpotFixtures.work.id
-            },
+            dev.codyncspot.ui.selection.projectOverview(SpotFixtures.twoHosts).pages.lastIndex,
         )
     }
 
@@ -87,15 +84,13 @@ class RoundScreenshotTest {
 
     @Test fun oneHostOffline() = shoot("main-one-host-offline", SpotFixtures.oneHostOffline) {
         it.showOverviewPage(
-            SpotFixtures.oneHostOffline.overviewPages().indexOfFirst { page ->
-                page.host.host.id == SpotFixtures.work.id
-            },
+            dev.codyncspot.ui.selection.projectOverview(SpotFixtures.oneHostOffline).pages.lastIndex,
         )
     }
 
     @Test fun forgetConfirmation() = shoot("main-forget-confirm", SpotFixtures.twoHosts) {
-        val page = it.overviewPager.pageAt(0)!!.view as OverviewPageView
-        page.onHostLongPressed(SpotFixtures.mine.id)
+        it.requestSelector()
+        it.selector.onForgetRequested(SpotFixtures.mine.id)
     }
 
     @Test fun mainLargeFont() {

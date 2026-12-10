@@ -69,6 +69,9 @@ interface ShellOverviewPage : ShellPage {
             throw UnsupportedOperationException("Host selector callback is not implemented")
         }
 
+    /** Zero-based position within the selected range; legacy adapters may omit the fixed counter. */
+    fun setPagePosition(index: Int, count: Int) {}
+
     var onBotTapped: (BotKey) -> Unit
 
     /** Legacy single-host mode only; mixed-mode adapters must not emit this event. */

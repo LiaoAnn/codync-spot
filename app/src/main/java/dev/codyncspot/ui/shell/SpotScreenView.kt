@@ -11,17 +11,26 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.codyncspot.R
 import dev.codyncspot.data.Clock
+import dev.codyncspot.data.HostFilterStore
 import dev.codyncspot.model.BotKey
-import dev.codyncspot.model.BotSummary
+import dev.codyncspot.model.HostFilter
 import dev.codyncspot.model.HostId
-import dev.codyncspot.model.OverviewPage
+import dev.codyncspot.model.HostSelectorState
+import dev.codyncspot.model.OverviewGridPage
 import dev.codyncspot.model.PairingState
 import dev.codyncspot.model.SpotState
+import dev.codyncspot.ui.common.HostSelectorFactory
+import dev.codyncspot.ui.hostselector.HostSelectorView
 import kotlin.math.min
 import kotlin.math.sqrt
 
 /** Shared with deterministic screenshot timing; Android still applies the system duration scale. */
 internal const val ROUTE_TRANSITION_MS = 180L
+
+internal class HostSelectionComponents(
+    val factory: HostSelectorFactory = HostSelectorFactory { HostSelectorView(it) },
+    val store: HostFilterStore = TransientHostFilterStore(),
+)
 
 /**
  * The app's whole screen: the overview pages and the single-bot pages in [SwipePager]s, the page indicator, and the
@@ -41,6 +50,7 @@ class SpotScreenView internal constructor(
     private val botPageFactory: BotPageFactory,
     clock: Clock,
     private val scheduler: ShellScheduler,
+    hostSelection: HostSelectionComponents = HostSelectionComponents(),
 ) : ViewGroup(context) {
     constructor(
         context: Context,
@@ -48,6 +58,22 @@ class SpotScreenView internal constructor(
         botPageFactory: BotPageFactory,
         clock: Clock,
     ) : this(context, overviewPageFactory, botPageFactory, clock, MainThreadScheduler())
+
+    constructor(
+        context: Context,
+        overviewPageFactory: OverviewPageFactory,
+        botPageFactory: BotPageFactory,
+        clock: Clock,
+        filterStore: HostFilterStore,
+        selectorFactory: HostSelectorFactory,
+    ) : this(
+        context,
+        overviewPageFactory,
+        botPageFactory,
+        clock,
+        MainThreadScheduler(),
+        HostSelectionComponents(selectorFactory, filterStore),
+    )
 
     /** The user cancelled or closed the pairing screen. */
     var onCancelPairing: () -> Unit = {}
@@ -61,12 +87,25 @@ class SpotScreenView internal constructor(
     internal val botPager = SwipePager(context)
     internal val indicator = PageIndicatorView(context)
     internal val overlay = FullScreenStateView(context, clock)
+    internal val selector = hostSelection.factory.create(context)
+    internal val selection = HostFilterSession(hostSelection.store)
+    val preferenceError: Throwable? get() = selection.preferenceError
+    var onPreferenceFailure: (Throwable) -> Unit
+        get() = selection.onPreferenceFailure
+        set(value) { selection.onPreferenceFailure = value }
 
     private var state: SpotState? = null
-    internal var route: ShellRoute = ShellNavigation.START
+    internal val route: ShellRoute get() = selection.route
+    private val overviewPages: List<OverviewGridPage> get() = selection.projection.pages
+    private var pendingState: Pair<SpotState, Boolean>? = null
+    internal var selectorOpen = false
         private set
-    private var overviewPages: List<OverviewPage> = emptyList()
-    private var bots: List<BotSummary> = emptyList()
+    private var selectorRequested = false
+    private var selectorFocus: HostId? = null
+    private var updating = false
+    private var draining = false
+    private var dispatchingTouch = false
+    private val pendingRender = Runnable { drainPending() }
     private var forgetting: HostId? = null
 
     private var lastPairing: PairingState = PairingState.Idle
@@ -105,17 +144,18 @@ class SpotScreenView internal constructor(
         base.addView(botPager, FrameLayout.LayoutParams(MATCH, MATCH))
         base.addView(indicator, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START))
         content.addView(base, FrameLayout.LayoutParams(MATCH, MATCH))
+        content.addView(selector.view, FrameLayout.LayoutParams(MATCH, MATCH))
         content.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
         addView(content)
         botPager.visibility = GONE
         overviewPager.adapter = overviewAdapter()
         botPager.adapter = botAdapter()
         overviewPager.onPageSelected = { index ->
-            route = ShellNavigation.overviewAt(currentState(), index)
+            selection.showOverview(index)
             updateIndicator()
         }
         botPager.onPageSelected = { index ->
-            bots.getOrNull(index)?.let { route = ShellRoute.Bot(it.key) }
+            selection.selectBotIndex(index)
             updateIndicator()
         }
         botPager.onSwipeDown = { backToOverview() }
@@ -125,6 +165,14 @@ class SpotScreenView internal constructor(
         ) { backToOverview() }
         overviewPager.onSettled = { burnInSettled() }
         botPager.onSettled = { burnInSettled() }
+        selector.onSelected = { filter -> chooseScope(filter) }
+        selector.onDismissed = { closeSelector() }
+        selector.onForgetRequested = { host ->
+            if (selectorOpen) {
+                hideSelector()
+                openForget(host)
+            }
+        }
         overlay.onCancel = { cancelPairing() }
         overlay.onCancelForget = { closeForget() }
         overlay.onConfirmForget = { confirmForget() }
@@ -132,20 +180,122 @@ class SpotScreenView internal constructor(
     }
 
     /** Shows [state]: pages, where the user is, and any full screen. */
-    fun bind(state: SpotState) {
-        val old = this.state
-        this.state = state
-        route = ShellNavigation.reconcile(route, old, state)
-        overviewPages = state.overviewPages()
-        bots = state.botsInOrder()
-        if (forgetting != null && state.hosts.none { it.host.id == forgetting }) forgetting = null
+    fun bind(state: SpotState, hostsInitialized: Boolean = true) {
         trackPairing(state.pairing)
+        val removedHost = this.state?.hosts.orEmpty().any { old -> state.hosts.none { it.host.id == old.host.id } }
+        val key = (route as? ShellRoute.Bot)?.key
+        val removedBot = key != null && state.hosts.none { host -> host.bots.any { it.key == key } }
+        val interrupt = removedHost || removedBot || state.isUnpaired || pairingVisible()
+        if (interrupt) hideSelector()
+        if (forgetting != null && state.hosts.none { it.host.id == forgetting }) forgetting = null
+        if (!interrupt && dataBusy()) {
+            pendingState = state to hostsInitialized
+        } else {
+            applyState(state, hostsInitialized, interrupt)
+        }
+    }
+
+    private fun applyState(state: SpotState, initialized: Boolean, interrupt: Boolean = false) {
+        val previous = updating
+        updating = true
+        try {
+            pendingState = null
+            if (interrupt) {
+                if (fingerDown) stealGesture = true
+                overviewPager.setPagesShown(false)
+                botPager.setPagesShown(false)
+            }
+            this.state = state
+            selection.bind(state, initialized)
+            render()
+        } finally {
+            updating = previous
+        }
+        drainPending()
+    }
+
+    private fun dataBusy() = selectorOpen || dispatchingTouch || !touchIdle()
+
+    private fun drainPending() {
+        if (!gateOpen || updating || draining) return
+        if (dispatchingTouch) {
+            removeCallbacks(pendingRender)
+            post(pendingRender)
+            return
+        }
+        if (!dataBusy()) {
+            draining = true
+            try {
+                pendingState?.let { applyState(it.first, it.second) }
+                if (selectorRequested && gateOpen) openSelectorNow()
+            } finally {
+                draining = false
+            }
+        }
+    }
+
+    internal fun requestSelector(focusHost: HostId? = null) {
+        if (route !is ShellRoute.Overview || screen() != null || transition != null) return
+        if (selectorOpen) {
+            closeSelector()
+            return
+        }
+        selectorRequested = true
+        selectorFocus = focusHost
+        drainPending()
+    }
+
+    private fun openSelectorNow() {
+        selectorRequested = false
+        if (screen() != null || route !is ShellRoute.Overview) return
+        selector.render(HostSelectorState(selection.filter, currentState().hosts, selectorFocus))
+        selectorOpen = true
+        selector.setOpen(true)
+        setBaseInteraction(false)
+        updateGate()
+    }
+
+    private fun hideSelector() {
+        selectorOpen = false
+        selectorRequested = false
+        selectorFocus = null
+        selector.setOpen(false)
+    }
+
+    private fun closeSelector() {
+        hideSelector()
+        setBaseInteraction(screen() == null && transition == null)
+        updateGate()
+        drainPending()
+        restoreHeaderFocus()
+    }
+
+    private fun chooseScope(filter: HostFilter) {
+        if (!selectorOpen) return
+        hideSelector()
+        pendingState?.let { applyState(it.first, it.second) }
+        selection.select(filter)
         render()
+        restoreHeaderFocus()
+    }
+
+    private fun restoreHeaderFocus() {
+        overviewPager.pageAt(overviewPager.currentIndex)?.fixedChrome?.let {
+            it.requestFocus()
+            it.performAccessibilityAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS,
+                null,
+            )
+        }
     }
 
     /** System back: closes a full screen, or goes from a bot to its overview page; false when nothing to do. */
     fun handleBack(): Boolean =
         when {
+            selectorOpen -> {
+                closeSelector()
+                true
+            }
             transition != null -> true
             forgetting != null && !pairingVisible() -> {
                 closeForget()
@@ -165,6 +315,7 @@ class SpotScreenView internal constructor(
     /** Whether the app is in the foreground (#18 calls it from the activity); nothing runs or moves while it isn't. */
     fun setForeground(foreground: Boolean) {
         this.foreground = foreground
+        if (!foreground) hideSelector()
         updateGate()
     }
 
@@ -177,7 +328,8 @@ class SpotScreenView internal constructor(
             override fun create(context: Context): ShellPage =
                 overviewPageFactory.create(context).also { page ->
                     page.onBotTapped = { key -> openBot(key) }
-                    page.onHostLongPressed = { host -> openForget(host) }
+                    page.onHostLongPressed = {}
+                    page.onHostSelectorRequested = { host -> requestSelector(host) }
                 }
 
             override fun bind(
@@ -186,17 +338,14 @@ class SpotScreenView internal constructor(
             ) {
                 val overview = page as ShellOverviewPage
                 val data = overviewPages[index]
-                overview.bind(data)
-                val host = data.host.host.id
-                overview.setHostAccessibilityAction(
-                    context.getString(R.string.shell_action_forget_host),
-                ) { openForget(host) }
+                overview.bind(data, selection.projection.health)
+                overview.setPagePosition(index, overviewPages.size)
             }
         }
 
     private fun botAdapter() =
         object : SwipePager.Adapter {
-            override val count: Int get() = bots.size
+            override val count: Int get() = selection.bots.size
 
             override fun create(context: Context): ShellPage = botPageFactory.create(context)
 
@@ -204,26 +353,30 @@ class SpotScreenView internal constructor(
                 page: ShellPage,
                 index: Int,
             ) {
-                val bot = bots[index]
-                val host = currentState().hosts.first { it.host.id == bot.key.host }
+                val bot = selection.bots[index].bot
+                val host = selection.bots[index].host
                 (page as ShellBotPage).bind(bot, host)
             }
         }
 
     internal fun openBot(key: BotKey) {
-        if (transition != null || screen() != null || currentState().indexOfBot(key) < 0) return
-        route = ShellRoute.Bot(key)
+        val blocked = selectorOpen || transition != null || screen() != null
+        if (blocked || !selection.openBot(key)) return
+        selectorRequested = false
+        selectorFocus = null
         render(animateRoute = true)
     }
 
     internal fun showOverviewPage(index: Int) {
-        route = ShellNavigation.overviewAt(currentState(), index)
+        hideSelector()
+        selection.showOverview(index)
         render()
     }
 
     private fun backToOverview() {
-        val bot = route as? ShellRoute.Bot ?: return
-        route = ShellNavigation.backFrom(bot.key, currentState())
+        if (route !is ShellRoute.Bot) return
+        pendingState?.let { applyState(it.first, it.second) }
+        selection.back()
         render(animateRoute = true)
     }
 
@@ -241,7 +394,7 @@ class SpotScreenView internal constructor(
     private fun confirmForget() {
         val host = forgetting ?: return
         forgetting = null
-        route = ShellNavigation.overviewAt(currentState(), 0)
+        if (selection.filter == HostFilter.Single(host)) selection.select(HostFilter.All)
         onForgetHost(host)
         render()
     }
@@ -301,29 +454,36 @@ class SpotScreenView internal constructor(
     }
 
     private fun render(animateRoute: Boolean = false) {
-        transition?.cancel()
-        val screen = screen()
-        val nextBot = route is ShellRoute.Bot
-        val animate = animateRoute && nextBot != displayedBot && canAnimateRoute()
-        val incoming = if (nextBot) botPager else overviewPager
-        val outgoing = if (nextBot) overviewPager else botPager
-        if (screen != overlay.screen) overlay.show(screen)
-        if (screen != null && fingerDown) stealGesture = true
-        setBaseInteraction(screen == null && !animate)
-        val index = when (val r = route) {
-            is ShellRoute.Bot -> currentState().indexOfBot(r.key)
-            is ShellRoute.Overview -> r.pageIndex
+        val previous = updating
+        updating = true
+        try {
+            transition?.cancel()
+            val screen = screen()
+            val nextBot = route is ShellRoute.Bot
+            val animate = animateRoute && nextBot != displayedBot && canAnimateRoute()
+            val incoming = if (nextBot) botPager else overviewPager
+            val outgoing = if (nextBot) overviewPager else botPager
+            if (screen != overlay.screen) overlay.show(screen)
+            if (screen != null && fingerDown) stealGesture = true
+            setBaseInteraction(screen == null && !animate && !selectorOpen)
+            val index = when (val r = route) {
+                is ShellRoute.Bot -> selection.bots.indexOfFirst { it.key == r.key }
+                is ShellRoute.Overview -> r.pageIndex
+            }
+            if (!animate) {
+                outgoing.clear()
+                outgoing.visibility = GONE
+            }
+            incoming.visibility = VISIBLE
+            incoming.refresh(index)
+            displayedBot = nextBot
+            if (animate) fadePage(incoming, outgoing)
+            updateIndicator()
+            updateGate()
+        } finally {
+            updating = previous
         }
-        if (!animate) {
-            outgoing.clear()
-            outgoing.visibility = GONE
-        }
-        incoming.visibility = VISIBLE
-        incoming.refresh(index)
-        displayedBot = nextBot
-        if (animate) fadePage(incoming, outgoing)
-        updateIndicator()
-        updateGate()
+        drainPending()
     }
 
     private fun canAnimateRoute() = gateOpen && screen() == null && ValueAnimator.areAnimatorsEnabled()
@@ -344,7 +504,7 @@ class SpotScreenView internal constructor(
         animation.addListener(object : AnimatorListenerAdapter() {
             override fun onAnimationEnd(animation: Animator) {
                 if (transition !== animation) return
-                setBaseInteraction(screen() == null)
+                setBaseInteraction(screen() == null && !selectorOpen)
                 transition = null
                 incoming.alpha = 1f
                 outgoing.visibility = GONE
@@ -359,7 +519,13 @@ class SpotScreenView internal constructor(
 
     private fun updateIndicator() {
         when (val r = route) {
-            is ShellRoute.Bot -> indicator.setPages(bots.size, currentState().indexOfBot(r.key), numbersOnly = false)
+            is ShellRoute.Bot -> indicator.setPages(
+                selection.bots.size,
+                selection.bots.indexOfFirst {
+                    it.key == r.key
+                },
+                numbersOnly = false,
+            )
             is ShellRoute.Overview -> indicator.setPages(overviewPages.size, r.pageIndex, numbersOnly = false)
         }
     }
@@ -369,8 +535,17 @@ class SpotScreenView internal constructor(
         val open = attached && isShown && windowVisibility == VISIBLE && foreground
         val opened = open && !gateOpen
         gateOpen = open
-        if (!open) transition?.cancel()
-        val pages = open && screen() == null && transition == null
+        if (!open) {
+            transition?.cancel()
+            hideSelector()
+            fingerDown = false
+            stealGesture = false
+            overviewPager.cancelInteraction()
+            botPager.cancelInteraction()
+            removeCallbacks(pendingRender)
+        }
+        val pages = open && screen() == null && transition == null && !selectorOpen
+        setBaseInteraction(pages)
         setPagerGates(pages)
         overlay.setAnimating(open && overlay.screen != null)
         if (open) {
@@ -380,6 +555,7 @@ class SpotScreenView internal constructor(
             scheduler.remove(pairedTimeout)
             scheduler.remove(burnTick)
         }
+        if (opened) drainPending()
     }
 
     private fun setPagerGates(pages: Boolean) {
@@ -414,6 +590,7 @@ class SpotScreenView internal constructor(
     private fun touchIdle() = transition == null && !fingerDown && overviewPager.isIdle && botPager.isIdle
 
     private fun burnInSettled() {
+        drainPending()
         if (burnDeferred && gateOpen && touchIdle()) burnInApply(currentCycle())
     }
 
@@ -450,6 +627,7 @@ class SpotScreenView internal constructor(
         overviewPager.setViewport(viewport)
         botPager.setViewport(viewport)
         overlay.setCircle(cx, cy, r)
+        selector.setRoundViewport(cx, cy, r, contentBottom)
         content.measure(
             MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY),
@@ -500,26 +678,35 @@ class SpotScreenView internal constructor(
     }
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        if (transition != null) {
-            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
-                fingerDown = false
-                stealGesture = false
+        dispatchingTouch = true
+        try {
+            if (transition != null) {
+                if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                    fingerDown = false
+                    stealGesture = false
+                }
+                return true
             }
-            return true
-        }
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                fingerDown = true
-                stealGesture = false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    fingerDown = true
+                    stealGesture = false
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> fingerDown = false
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> fingerDown = false
+            val handled = super.dispatchTouchEvent(event)
+            if (!fingerDown) {
+                stealGesture = false
+                burnInSettled()
+            }
+            return handled
+        } finally {
+            dispatchingTouch = false
+            if (gateOpen && !fingerDown) {
+                removeCallbacks(pendingRender)
+                post(pendingRender)
+            }
         }
-        val handled = super.dispatchTouchEvent(event)
-        if (!fingerDown) {
-            stealGesture = false
-            burnInSettled()
-        }
-        return handled
     }
 
     /** A full screen that opened mid-gesture takes the rest of it, so the page beneath gets a CANCEL, never a click. */

@@ -8,8 +8,11 @@ import android.view.View
 import dev.codyncspot.R
 import dev.codyncspot.model.BotKey
 import dev.codyncspot.model.BotSummary
+import dev.codyncspot.model.HostFilter
+import dev.codyncspot.model.HostHealthSummary
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostSnapshot
+import dev.codyncspot.model.OverviewGridPage
 import dev.codyncspot.model.OverviewPage
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -33,6 +36,9 @@ internal class FakeOverviewPage(
         private set
     override var onBotTapped: (BotKey) -> Unit = {}
     override var onHostLongPressed: (HostId) -> Unit = {}
+    private var gridPage: OverviewGridPage? = null
+    private var scopeTitle: String? = null
+    override var onHostSelectorRequested: (HostId?) -> Unit = {}
     private val painter = FakePainter(context)
 
     init {
@@ -40,11 +46,24 @@ internal class FakeOverviewPage(
     }
 
     override fun bind(page: OverviewPage) {
+        gridPage = null
+        scopeTitle = null
         this.page = page
         name = "o:${page.host.host.name}:${page.pageInHost}"
         binds++
         contentDescription = page.host.host.name
         invalidate()
+    }
+
+    override fun bind(page: OverviewGridPage, health: HostHealthSummary) {
+        val host = health.hosts.firstOrNull() ?: return
+        bind(OverviewPage(host, page.slots.filterNotNull().map { it.bot }, 0, 1))
+        gridPage = page
+        scopeTitle = when (val scope = page.scope) {
+            HostFilter.All -> context.getString(R.string.selector_all)
+            is HostFilter.Single -> health.hosts.first { it.host.id == scope.hostId }.host.name
+        }
+        contentDescription = scopeTitle
     }
 
     override fun setHostAccessibilityAction(
@@ -67,6 +86,10 @@ internal class FakeOverviewPage(
         y: Float,
     ) {
         super.onTap(x, y)
+        if (gridPage != null && y < 100f) {
+            onHostSelectorRequested(null)
+            return
+        }
         val bots = page?.bots ?: return
         bots.indices.firstOrNull { i ->
             val (cx, cy) = cellCenter(i)
@@ -79,6 +102,7 @@ internal class FakeOverviewPage(
         y: Float,
     ) {
         super.onHold(x, y)
+        if (gridPage != null) return
         page?.let { onHostLongPressed(it.host.host.id) }
     }
 
@@ -87,7 +111,7 @@ internal class FakeOverviewPage(
         val v = burnInSafe(viewport)
         val cx = width / 2f
         val cy = height / 2f
-        painter.title(canvas, page.host.host.name, cx, cy - TITLE_Y, v)
+        painter.title(canvas, scopeTitle ?: page.host.host.name, cx, cy - TITLE_Y, v)
         if (page.bots.isEmpty()) painter.label(canvas, "（沒有 bot）", cx, cy, v)
         page.bots.forEachIndexed { i, bot ->
             val (cx, cy) = cellCenter(i)

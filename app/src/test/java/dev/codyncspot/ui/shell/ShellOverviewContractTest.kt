@@ -31,7 +31,15 @@ class ShellOverviewContractTest {
     private val health = HostHealthSummary(listOf(host))
     private val grid = OverviewGridPage(HostFilter.All, List(4) { null })
 
-    private fun legacy() = FakeOverviewPage(RuntimeEnvironment.getApplication())
+    private class LegacyPage : RecordingPage(RuntimeEnvironment.getApplication()), ShellOverviewPage {
+        var page: OverviewPage? = null
+        override var onBotTapped: (dev.codyncspot.model.BotKey) -> Unit = {}
+        override var onHostLongPressed: (HostId) -> Unit = {}
+        override fun bind(page: OverviewPage) { this.page = page }
+        override fun setHostAccessibilityAction(label: CharSequence, action: (() -> Unit)?) = Unit
+    }
+
+    private fun legacy() = LegacyPage()
 
     @Test
     fun oldAdaptersKeepTheirExistingBindAndHostActions() {
