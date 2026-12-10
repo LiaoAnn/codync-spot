@@ -36,9 +36,11 @@ class CompactHealthScreenshotTest {
         for (case in listOf(
             "all-normal", "all-offline", "all-menu", "single-normal", "single-offline", "single-menu",
             "bot-normal", "bot-offline", "pairing-menu", "update-menu",
+            "all-pairing-menu", "single-pairing-menu", "all-ready-menu", "single-ready-menu",
         )) {
             val link = when {
-                case.startsWith("pairing") -> HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED)
+                case.contains("ready") -> HostLink.Connected
+                case.contains("pairing") -> HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED)
                 case.startsWith("update") -> HostLink.UpdateNeeded(UpdateSide.HOST)
                 case.endsWith("offline") || case.endsWith("menu") -> HostLink.Offline
                 else -> HostLink.Connected

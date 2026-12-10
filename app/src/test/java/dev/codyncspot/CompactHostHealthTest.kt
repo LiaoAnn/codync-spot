@@ -143,7 +143,7 @@ class CompactHostHealthTest {
             val menu = HostSelectorView(context)
             menu.render(HostSelectorState(HostFilter.All, listOf(host)))
             val row = menu.rows.last()
-            val detail = (row.getChildAt(1) as TextView).text.toString()
+            val detail = row.contentDescription.toString()
             when (link) {
                 HostLink.Offline -> assertTrue(detail, detail.contains("連不上") && detail.contains("最後更新"))
                 is HostLink.NeedsPairing -> assertTrue(detail, detail.contains("配對連結"))
@@ -320,7 +320,7 @@ class CompactHostHealthTest {
         }
     }
 
-    @Test fun anOpenMenuDoesNotMoveItsTitleWhenDetailChangesBetweenOneAndTwoLines() {
+    @Test fun anOpenMenuDoesNotMoveItsTitleWhenSingleLineDetailAppearsOrClears() {
         for (scale in listOf(1f, 1.3f)) {
             RuntimeEnvironment.setFontScale(scale)
             val menu = HostSelectorView(context)

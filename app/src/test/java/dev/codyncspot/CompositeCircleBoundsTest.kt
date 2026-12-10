@@ -191,7 +191,7 @@ class CompositeCircleBoundsTest {
             },
             groupInk = { group ->
                 // SwipePager paints its arrows itself; the real parent drawing is audited below.
-                if (group is SwipePager) { _ -> Unit } else null
+                if (group is SwipePager) { _ -> Unit } else dev.codyncspot.ui.hostselector.selectorGroupInk(group)
             },
         )
         assertTrue("$name inspected no important content", ink.isNotEmpty())

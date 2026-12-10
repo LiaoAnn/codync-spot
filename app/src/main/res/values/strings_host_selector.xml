@@ -19,4 +19,8 @@
     <string name="selector_pairing_guide">請在電腦產生新配對連結</string>
     <string name="selector_update_host">需更新電腦端\n請在電腦更新程式</string>
     <string name="selector_update_app">需更新此 App\n請安裝新版 Spot Bot</string>
+    <string name="selector_loading_short">讀取中</string>
+    <string name="selector_offline_compact">連不上 · %1$s</string>
+    <string name="selector_update_host_short">需更新電腦端</string>
+    <string name="selector_update_app_short">需更新此 App</string>
 </resources>
