@@ -135,7 +135,7 @@ class StateFeedbackTest {
         controller.pause().stop().destroy()
     }
 
-    @Test fun hostWarningChangesImmediatelyAndCachedSlotsStayPut() {
+    @Test fun hostHealthChangesImmediatelyAndCachedSlotsStayPut() {
         val controller = Robolectric.buildActivity(Activity::class.java).setup().visible()
         val page = OverviewPageView(
             controller.get(),
@@ -159,13 +159,13 @@ class StateFeedbackTest {
         val top = page.cells[0].top
         bind(HostLink.Offline)
         assertEquals(top, page.cells[0].top)
-        assertEquals(View.VISIBLE, page.header.warning.visibility)
+        assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
         assertEquals(null, page.notice.parent)
         bind(HostLink.Offline, SpotFixtures.NOW - 1000)
-        assertEquals(View.VISIBLE, page.header.warning.visibility)
+        assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
         assertEquals(top, page.cells[0].top)
         bind(HostLink.Connecting)
-        assertEquals(View.INVISIBLE, page.header.warning.visibility)
+        assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
         assertTrue(page.cells[0].contentDescription.toString().contains("正在讀取電腦"))
         assertEquals(top, page.cells[0].top)
         page.setActive(false)
@@ -247,7 +247,7 @@ class StateFeedbackTest {
         )
         val host = SpotFixtures.host(SpotFixtures.mine, SpotFixtures.mineBots, HostLink.Offline)
         page.bind(host.bots[0], host)
-        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, page.header.warning.importantForAccessibility)
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.header.importantForAccessibility)
         controller.pause().stop().destroy()
     }
 

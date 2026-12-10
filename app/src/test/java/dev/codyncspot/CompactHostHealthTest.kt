@@ -20,7 +20,7 @@ import dev.codyncspot.ui.shell.idle
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,10 +60,8 @@ class CompactHostHealthTest {
         BotPageTestKit.measure(page)
     }
 
-    private fun warning(header: View): View {
-        val view = header.findViewWithTag<View>("host-warning")
-        assertNotNull("header reserves its own vector warning slot", view)
-        return requireNotNull(view)
+    private fun assertNoWarning(header: View) {
+        assertNull("header has no warning view or empty slot", header.findViewWithTag<View>("host-warning"))
     }
 
     @Test fun theGridStarts16pxBelowTheHeaderWithoutAHealthBand() {
@@ -76,30 +74,31 @@ class CompactHostHealthTest {
         assertEquals(0, review.name.layout.getEllipsisCount(0))
     }
 
-    @Test fun warningScopeAndAccessibleProblemDetailsUseTheSelectedHosts() {
+    @Test fun accessibleProblemDetailsUseTheSelectedHostsWithoutWarnings() {
         val page = page()
         bind(page, HostLink.Offline)
-        assertEquals(View.VISIBLE, warning(page.header).visibility)
+        assertNoWarning(page.header)
         val description = page.header.contentDescription.toString()
         assertTrue(description, description.contains("公司電腦") && description.contains("連不上"))
         assertTrue(description, description.contains("最後更新"))
         bind(page, HostLink.Offline, HostFilter.Single(SpotFixtures.mine.id))
-        assertEquals(View.INVISIBLE, warning(page.header).visibility)
+        assertNoWarning(page.header)
         assertFalse(page.header.contentDescription.toString().contains("連不上"))
         bind(page, HostLink.Offline, HostFilter.Single(SpotFixtures.work.id))
-        assertEquals(View.VISIBLE, warning(page.header).visibility)
+        assertNoWarning(page.header)
     }
 
-    @Test fun warningTogglesDoNotMoveTheTitleArrowOrAnySlotAtEitherFont() {
+    @Test fun healthChangesDoNotMoveTheTitleArrowOrAnySlotAtEitherFont() {
         for (scale in listOf(1f, 1.3f)) {
             RuntimeEnvironment.setFontScale(scale)
             val page = page()
             bind(page, HostLink.Connected, HostFilter.Single(SpotFixtures.work.id))
-            val mark = warning(page.header)
+            assertNoWarning(page.header)
+            assertEquals(240f, (page.header.icon.left + page.header.arrow.right) / 2f, 0.5f)
             val expected = page.cells.map { listOf(it.left, it.top, it.width, it.height) }
             val name = listOf(page.headerName.left, page.headerName.top, page.headerName.width)
             val arrow = listOf(page.header.arrow.left, page.header.arrow.top, page.header.arrow.width)
-            val icon = listOf(mark.left, mark.top, mark.width, mark.height)
+
             for (link in listOf(
                 HostLink.Offline,
                 HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED),
@@ -110,10 +109,27 @@ class CompactHostHealthTest {
                 assertEquals(expected, page.cells.map { listOf(it.left, it.top, it.width, it.height) })
                 assertEquals(name, listOf(page.headerName.left, page.headerName.top, page.headerName.width))
                 assertEquals(arrow, listOf(page.header.arrow.left, page.header.arrow.top, page.header.arrow.width))
-                assertEquals(icon, listOf(mark.left, mark.top, mark.width, mark.height))
+                assertNoWarning(page.header)
                 assertEquals(null, page.notice.parent)
+                for (cell in page.cells) {
+                    assertEquals("stale uses dimming, no triangle overlay", 3, cell.childCount)
+                }
             }
         }
+    }
+
+    @Test fun staleCellsKeepOnlyTheirAvatarDotAndNameWithoutATriangle() {
+        val page = page()
+        bind(page, HostLink.Connected, HostFilter.Single(SpotFixtures.work.id))
+        val cells = page.cells.toList()
+        val dots = cells.map { it.dotView.contentDescription }
+        bind(page, HostLink.Offline, HostFilter.Single(SpotFixtures.work.id))
+        for ((index, cell) in page.cells.withIndex()) {
+            assertEquals("no stale triangle overlay", 3, cell.childCount)
+            assertEquals(dots[index], cell.dotView.contentDescription)
+        }
+        assertTrue(page.cells.any { it.avatarView.alpha < 1f })
+        assertTrue(page.cells.any { it.contentDescription.toString().contains("連不上") })
     }
 
     @Test fun menuExplainsOfflineTimePairingAndUpdateWithoutLosingForget() {
@@ -146,7 +162,7 @@ class CompactHostHealthTest {
         }
     }
 
-    @Test fun sameScopePinnedHeaderStillUpdatesItsWarningWhenAnotherHostFails() {
+    @Test fun sameScopePinnedHeaderStillUpdatesItsDescriptionWhenAnotherHostFails() {
         val app = SpotPresentation(context, Clock { SpotFixtures.NOW }, TransientHostFilterStore())
         app.bind(SpotFixtures.twoHosts)
         val screen = app.screen
@@ -157,7 +173,7 @@ class CompactHostHealthTest {
             fun shownHeader() = (0 until screen.overviewPager.childCount).map { screen.overviewPager.getChildAt(it) }
                 .single { child ->
                     screen.overviewPager.livePages.none { it.view === child } &&
-                        child.findViewWithTag<View>("host-warning") != null && child.visibility == View.VISIBLE
+                        child is dev.codyncspot.ui.overview.HostHeaderView && child.visibility == View.VISIBLE
                 }
             val chrome = shownHeader()
             val name = (chrome as dev.codyncspot.ui.overview.HostHeaderView).name
@@ -167,7 +183,7 @@ class CompactHostHealthTest {
             val updated = shownHeader()
             assertTrue(updated === chrome)
             assertEquals(x, IntArray(2).also { name.getLocationOnScreen(it) }.toList())
-            assertEquals(View.VISIBLE, warning(updated).visibility)
+            assertNoWarning(updated)
             assertTrue(updated.contentDescription.toString().contains("公司電腦"))
         } finally {
             screen.setForeground(false)
@@ -175,19 +191,20 @@ class CompactHostHealthTest {
         }
     }
 
-    @Test fun botWarningReplacesTheBlankBandAndKeepsTheHeaderNoninteractive() {
+    @Test fun botHasNoWarningOrBlankBandAndKeepsTheHeaderNoninteractive() {
         val page = BotPageTestKit.page(context, BotPageTestKit.official())
         val ready = SpotFixtures.host(SpotFixtures.work, SpotFixtures.workBots)
         page.bind(SpotFixtures.workBots.first(), ready)
         BotPageTestKit.measure(page)
-        val mark = warning(page.header)
-        assertEquals(View.INVISIBLE, mark.visibility)
+        assertNoWarning(page.header)
+        assertEquals(2, page.header.childCount)
+        assertEquals(page.header.icon.width + 6 + page.header.name.width, page.header.width)
         assertEquals(240, page.characterSize)
         assertEquals(120, page.avatar.view.top)
         val bounds = listOf(page.avatar.view.left, page.avatar.view.top, page.nameView.top)
         page.bind(SpotFixtures.workBots.first(), ready.copy(link = HostLink.Offline))
         BotPageTestKit.measure(page)
-        assertEquals(View.VISIBLE, mark.visibility)
+        assertNoWarning(page.header)
         assertEquals(bounds, listOf(page.avatar.view.left, page.avatar.view.top, page.nameView.top))
         assertTrue(page.avatar.view.alpha < 1f)
         assertFalse(page.header.isClickable)
@@ -233,7 +250,7 @@ class CompactHostHealthTest {
         val page = page()
         page.bind(projectOverview(source).pages.first(), HostHealthSummary(source.hosts))
         BotPageTestKit.measure(page)
-        assertEquals(View.VISIBLE, warning(page.header).visibility)
+        assertNoWarning(page.header)
         val description = page.header.contentDescription.toString()
         assertTrue(
             description,

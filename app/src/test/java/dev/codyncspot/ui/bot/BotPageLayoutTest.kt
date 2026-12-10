@@ -122,10 +122,7 @@ class BotPageLayoutTest {
         )) {
             val page = page(longBot, longHost.copy(link = link, lastSeenMillis = SpotFixtures.NOW - 86_400_000L))
             assertFits(page, "$link")
-            assertEquals(
-                if (link == HostLink.Connecting) View.INVISIBLE else View.VISIBLE,
-                page.header.warning.visibility,
-            )
+            assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
             assertTrue(!page.connectionNote.isNullOrEmpty())
         }
     }

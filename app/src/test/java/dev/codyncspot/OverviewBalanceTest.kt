@@ -117,7 +117,7 @@ class OverviewBalanceTest {
             val page = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
             assertEquals(boxes, page.cells.map { listOf(left(it), top(it), it.width, it.height) })
             assertEquals(null, page.notice.parent)
-            assertEquals(View.VISIBLE, page.header.warning.visibility)
+            assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
         }
     }
 

@@ -15,7 +15,7 @@ internal fun selectorHealthText(context: Context, host: HostSnapshot): String = 
     },
 )
 
-// Loading is not an error. Only these durable problems show the fixed header warning.
+// Loading is not an error. Durable problems supply selector focus and accessible health details.
 internal fun selectorNeedsAttention(host: HostSnapshot): Boolean =
     host.link == HostLink.Offline || host.link is HostLink.NeedsPairing || host.link is HostLink.UpdateNeeded
 

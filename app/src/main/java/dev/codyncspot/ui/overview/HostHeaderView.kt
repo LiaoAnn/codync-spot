@@ -16,7 +16,6 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import dev.codyncspot.R
-import dev.codyncspot.ui.common.HostWarningView
 import dev.codyncspot.ui.common.SpotType
 import kotlin.math.ceil
 import kotlin.math.hypot
@@ -32,7 +31,6 @@ internal class HostHeaderView(
         set(value) {
             if (field == value) return
             field = value
-            warning.visibility = if (value) INVISIBLE else GONE
             arrow.visibility = if (value) VISIBLE else GONE
             isClickable = value
             page.visibility = if (value) GONE else VISIBLE
@@ -43,7 +41,6 @@ internal class HostHeaderView(
         typeface = Typeface.DEFAULT // A control, not text: Noto Sans CJK's ▾ is far smaller than the symbol font's.
         visibility = GONE
     }
-    val warning = HostWarningView(context).apply { visibility = GONE }
     val icon = ComputerIconView(context)
     val name = text(R.color.spot_text).apply { SpotType.apply(this, SpotType.Role.COMPUTER_HEADER) }
     val page = text(R.color.spot_text_secondary)
@@ -66,7 +63,6 @@ internal class HostHeaderView(
     init {
         addView(icon)
         addView(name)
-        addView(warning)
         addView(page)
         addView(arrow)
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -126,7 +122,6 @@ internal class HostHeaderView(
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         page.measure(free, free)
         arrow.measure(free, free)
-        warning.measure(free, free)
         name.measure(free, free)
         rowHeight = maxOf(name.measuredHeight, if (selectorMode) arrow.measuredHeight else page.measuredHeight)
         icon.setSizePx(rowHeight)
@@ -138,7 +133,7 @@ internal class HostHeaderView(
         widthMeasureSpec: Int,
         heightMeasureSpec: Int,
     ) {
-        val suffixWidth = if (selectorMode) arrow.measuredWidth + HostWarningView.SLOT_PX else page.measuredWidth
+        val suffixWidth = if (selectorMode) arrow.measuredWidth else page.measuredWidth
         val nameRoom = (rowHalf * 2 - icon.measuredWidth - GAP - suffixWidth).toInt().coerceAtLeast(0)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         // Native ellipsis leaves the unused tail of the available width blank. Fit that width to the
@@ -160,12 +155,11 @@ internal class HostHeaderView(
         b: Int,
     ) {
         val total = icon.measuredWidth + GAP + name.measuredWidth +
-            if (selectorMode) arrow.measuredWidth + HostWarningView.SLOT_PX else page.measuredWidth
+            if (selectorMode) arrow.measuredWidth else page.measuredWidth
         var x = (rowCenterX - total / 2f).toInt()
         val top = rowTop.toInt()
-        // Keep the dropdown beside its name; the warning's fixed slot trails the compact selector label.
-        for (child in listOf(icon, name, page, arrow, warning).filter { it.visibility != GONE }) {
-            if (child === warning) x += HostWarningView.GAP_PX
+        // Center only the visible selector contents; connection state never changes their width.
+        for (child in listOf(icon, name, page, arrow).filter { it.visibility != GONE }) {
             val y = top + (rowHeight - child.measuredHeight) / 2
             child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
             x += child.measuredWidth + if (child === icon) GAP else 0

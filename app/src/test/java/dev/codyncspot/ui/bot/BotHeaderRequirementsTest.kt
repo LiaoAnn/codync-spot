@@ -73,8 +73,8 @@ class BotHeaderRequirementsTest {
             )
             // Design 2c (#68): 12 px to the name's ink, 10 px to Android's taller (37 px) name box.
             assertTrue("$label name and dot retain their gap", rowTop >= page.avatar.view.bottom + 10)
-            assertEquals(3, page.header.childCount)
-            for (child in listOf(page.header.icon, page.header.name, page.header.warning)) {
+            assertEquals(2, page.header.childCount)
+            for (child in listOf(page.header.icon, page.header.name)) {
                 val rect = bounds(child).apply { offset(page.header.left, page.header.top) }
                 assertTrue(page.header.width > 0 && page.header.height > 0)
                 assertTrue(bounds(page.header).contains(rect))
@@ -114,11 +114,11 @@ class BotHeaderRequirementsTest {
         page.bind(mine.bots.first(), mine)
         measure(page)
         assertEquals(mine.host.name, page.header.name.text.toString())
-        assertEquals(View.INVISIBLE, page.header.warning.visibility)
+        assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
         assertFalse(page.contentDescription.toString().contains("連不上"))
         assertFalse(page.header.isClickable)
         assertFalse(page.header.isLongClickable)
-        assertEquals(3, page.header.childCount)
+        assertEquals(2, page.header.childCount)
         val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 20f, 10f, 0)
         val up = MotionEvent.obtain(0, 10, MotionEvent.ACTION_UP, 20f, 10f, 0)
         try {

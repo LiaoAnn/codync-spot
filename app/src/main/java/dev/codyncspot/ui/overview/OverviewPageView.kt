@@ -78,7 +78,6 @@ class OverviewPageView(
         if (header.name.text.toString() != title) header.name.text = title
         val selectedId = (page.scope as? HostFilter.Single)?.hostId
         header.icon.setDevice(health.hosts.find { it.host.id == selectedId }?.host?.device)
-        header.warning.setWarning(problems.isNotEmpty())
         val description = (
             listOf(header.name.text.toString()) + problems.map {
                 val label = selectorHostLabel(context, it, health.hosts)
@@ -223,7 +222,6 @@ class OverviewPageView(
         page: OverviewPage,
         note: HostNote.Bots,
     ) {
-        cell.stale = note.stale && mixedPage != null
         cell.avatar.bind(bot)
         if (cell.boundKey != bot.key) cell.dot.resetAnimation()
         cell.boundKey = bot.key
@@ -413,7 +411,7 @@ class OverviewPageView(
 
     private fun measureCells(v: RoundViewport) {
         val labelHeight = cells.maxOf { it.measureLabel() }
-        // Health is a fixed header slot, so every state uses the same compact grid.
+        // Health details live in the selector, so every state uses the same compact grid.
         // Its nominal bottom is independent of indicator width/height; even numeric pagination cannot resize cells.
         val gridViewport = if (mixedPage != null) {
             v.copy(contentBottom = measuredHeight - GRID_BOTTOM_CLEARANCE)

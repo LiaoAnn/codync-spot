@@ -241,7 +241,7 @@ class HostSelectorIntegrationTest {
         )
         val screen = shown(state).screen
         val page = screen.overviewPager.pageAt(0)!!.view as OverviewPageView
-        assertEquals(View.VISIBLE, page.header.warning.visibility)
+        assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
         assertTrue(page.header.performClick())
         idle(60)
         assertTrue(screen.selectorOpen)

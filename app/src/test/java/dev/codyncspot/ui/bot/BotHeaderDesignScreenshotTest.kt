@@ -116,7 +116,7 @@ class BotHeaderDesignScreenshotTest {
         java.io.File(file.parentFile, "bot-v2-$variant-$label.txt").writeText(
             "fontScale=$scale namePx=${page.nameView.textSize} hostPx=${page.hostView.textSize} " +
                 "characterPx=${page.characterSize} nameTop=${page.nameView.top} " +
-                "characterBottom=${page.avatar.view.bottom} warning=${page.header.warning.visibility}\n",
+                "characterBottom=${page.avatar.view.bottom} headerChildren=${page.header.childCount}\n",
         )
     }
 

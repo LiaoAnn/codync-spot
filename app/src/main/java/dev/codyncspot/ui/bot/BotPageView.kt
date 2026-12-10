@@ -23,7 +23,7 @@ import kotlin.math.min
 
 /**
  * One bot, full screen (#52): a moderately sized character, its name and notification dot, with its computer
- * heading and a fixed warning slot above. Connection details live in the overview selector and accessibility.
+ * heading above. Connection details live in the overview selector and accessibility.
  * The character has a firm size cap; rows follow the circle at their height ([RoundViewport]). Status shows through the
  * character's own look, motion and badge and the dot, never as words on screen (owner, 2026-12-09); the words are
  * in [getContentDescription].
