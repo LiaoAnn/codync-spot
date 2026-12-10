@@ -202,14 +202,15 @@ class BotPageView(
     /** Measure the name at its actual system scale, then place it just below the capped character. */
     private fun nameBelow(top: Float, circle: RoundViewport = viewport): Float {
         val dotView = dot.view
-        dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        val dotWidth = dotView.measuredWidth + DOT_GAP_PX
+        val hasDot = true
+        if (hasDot) dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val dotWidth = if (hasDot) dotView.measuredWidth + DOT_GAP_PX else 0
         var width = circle.widthBetween(top, top)
         var height = 0
         repeat(FIT_PASSES) {
             nameView.forceLayout()
-            height = measureAtMost(nameView, (width - 2 * dotWidth).coerceAtLeast(0))
-                .coerceAtLeast(dotView.measuredHeight)
+            height = measureAtMost(nameView, (width - dotWidth).coerceAtLeast(0))
+                .coerceAtLeast(if (hasDot) dotView.measuredHeight else 0)
             width = min(width, circle.widthBetween(top, top + height))
         }
         val bottom = top + height
@@ -220,22 +221,21 @@ class BotPageView(
     /** The name, with the dot before its first line; returns the row's top. */
     private fun placeName(bottom: Float, circle: RoundViewport): Float {
         val dotView = dot.view
-        dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
-        val dotWidth = dotView.measuredWidth + DOT_GAP_PX
+        val hasDot = true
+        if (hasDot) dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        val dotWidth = if (hasDot) dotView.measuredWidth + DOT_GAP_PX else 0
         val top = fit(bottom, circle) { width ->
-            measureAtMost(nameView, (width - 2 * dotWidth).coerceAtLeast(0))
-            nameView.measuredHeight.coerceAtLeast(dotView.measuredHeight)
+            measureAtMost(nameView, (width - dotWidth).coerceAtLeast(0))
+            nameView.measuredHeight.coerceAtLeast(if (hasDot) dotView.measuredHeight else 0)
         }
         val rowHeight = (bottom - top).toInt()
-        // Only the name participates in centring; reserve symmetric room for the hanging dot.
-        val nameLeft = Math.round(measuredWidth / 2f - nameView.measuredWidth / 2f)
-        val rowLeft = nameLeft - dotWidth
+        val rowLeft = Math.round(measuredWidth / 2f - (dotWidth + nameView.measuredWidth) / 2f)
         val nameTop = top.toInt() + (rowHeight - nameView.measuredHeight) / 2
         placed[nameView] = Rect(
-            nameLeft, nameTop, nameLeft + nameView.measuredWidth,
+            rowLeft + dotWidth, nameTop, rowLeft + dotWidth + nameView.measuredWidth,
             nameTop + nameView.measuredHeight,
         )
-        run {
+        if (hasDot) {
             val firstLine = nameView.layout?.let { it.getLineBottom(0) + nameView.paddingTop } ?: rowHeight
             val dotTop = if (dotView.measuredHeight >= firstLine) {
                 top.toInt() + (rowHeight - dotView.measuredHeight) / 2

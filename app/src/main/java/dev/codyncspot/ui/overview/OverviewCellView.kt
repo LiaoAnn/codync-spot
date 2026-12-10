@@ -6,7 +6,6 @@ package dev.codyncspot.ui.overview
 import android.annotation.SuppressLint
 import android.content.Context
 import android.text.TextUtils
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -24,8 +23,6 @@ internal class OverviewCellView(
     val name =
         TextView(context).apply {
             isSingleLine = true
-            setHorizontallyScrolling(false)
-            gravity = Gravity.CENTER
             maxLines = 1
             SpotType.apply(this, SpotType.Role.NAME)
             ellipsize = TextUtils.TruncateAt.END
@@ -72,9 +69,7 @@ internal class OverviewCellView(
         avatarView.measure(exact, exact)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         dotView.measure(free, free)
-        // Keep the name on the cell axis; the dot hangs left and needs room even while hidden.
-        val mid = MeasureSpec.getSize(widthMeasureSpec) / 2
-        val nameRoom = (2 * minOf(mid - labelLo - dotWidth(), labelHi - mid)).coerceAtLeast(0)
+        val nameRoom = (labelHi - labelLo - dotWidth()).coerceAtLeast(0)
         name.measure(MeasureSpec.makeMeasureSpec(nameRoom, MeasureSpec.AT_MOST), free)
         setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
     }
@@ -92,10 +87,14 @@ internal class OverviewCellView(
         val a = avatarView.measuredWidth
         avatarView.layout(mid - a / 2, 0, mid - a / 2 + a, avatarView.measuredHeight)
         val rowTop = avatarPx + OverviewGeometry.LABEL_GAP.toInt()
-        val x = mid - name.measuredWidth / 2
-        val dotLeft = x - dotWidth()
-        val dotTop = rowTop + (labelHeight - dotView.measuredHeight) / 2
-        dotView.layout(dotLeft, dotTop, dotLeft + dotView.measuredWidth, dotTop + dotView.measuredHeight)
+        val row = dotWidth() + name.measuredWidth
+        // Under the character when there is room, else pushed into the span (toward the page's middle).
+        var x = (mid - row / 2).coerceIn(labelLo, maxOf(labelLo, labelHi - row))
+        run {
+            val y = rowTop + (labelHeight - dotView.measuredHeight) / 2
+            dotView.layout(x, y, x + dotView.measuredWidth, y + dotView.measuredHeight)
+            x += dotWidth()
+        }
         val y = rowTop + (labelHeight - name.measuredHeight) / 2
         name.layout(x, y, x + name.measuredWidth, y + name.measuredHeight)
     }

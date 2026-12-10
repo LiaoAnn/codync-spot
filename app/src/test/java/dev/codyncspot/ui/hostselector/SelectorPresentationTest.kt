@@ -68,7 +68,7 @@ class SelectorPresentationTest {
             assertSame(SpotType.typeface(), name.typeface)
             assertFalse(name.paint.isFakeBoldText)
             assertTrue(detail.text.isEmpty())
-            assertEquals(View.GONE, detail.visibility)
+            assertEquals(View.INVISIBLE, detail.visibility)
         }
     }
 
@@ -111,13 +111,13 @@ class SelectorPresentationTest {
             return (menu.rows.last().getChildAt(1) as TextView).text.toString()
         }
         val time = SimpleDateFormat("HH:mm", Locale.TAIWAN).format(Date(now))
-        assertEquals("連不上 · $time", line(now))
+        assertEquals("• 連不上 · $time", line(now))
         val yesterday = Calendar.getInstance().apply {
             timeInMillis = now
             add(Calendar.DAY_OF_YEAR, -1)
         }.time
         val date = SimpleDateFormat("M/d HH:mm", Locale.TAIWAN).format(yesterday)
-        assertEquals("連不上 · $date", line(yesterday.time))
+        assertEquals("• 連不上 · $date", line(yesterday.time))
     }
 
     @Test fun panelContainsItsFooterAndHasRoundedCornersAndAStrongScrim() {
@@ -164,8 +164,8 @@ class SelectorPresentationTest {
         val name = row.getChildAt(0) as TextView
         val path = RoundShot.capture(menu, "selector-design-normal-selected-check")
         val bitmap = android.graphics.BitmapFactory.decodeFile(path.path)
-        val x = row.left + row.paddingLeft + 2
-        val y = row.top + row.height / 2
+        val x = (row.left + row.width / 2f - name.paint.measureText(name.text.toString()) / 2f - 20f).toInt()
+        val y = row.top + name.top + name.height / 2
         val ink = (x until x + 14).sumOf { px ->
             (y - 8 until y + 8).count { py ->
                 val color = bitmap.getPixel(px, py)
@@ -248,13 +248,23 @@ class SelectorPresentationTest {
         assertTrue("native title really draws: " + title.text + " ink=" + ink, ink > 100)
     }
 
-    @Test fun changingHealthKeepsRowsFixedAndCentersVisibleContent() {
+    @Test fun changingHealthKeepsTheSameNameAndDetailBoxes() {
         for (scale in listOf(1f, 1.3f)) {
             RuntimeEnvironment.setFontScale(scale)
             val menu = menu(HostLink.Connected)
             val row = menu.rows.last()
             val title = row.getChildAt(0)
-            val bounds = listOf(row.top, row.height, title.left, title.width)
+            val detail = row.getChildAt(1)
+            val bounds = listOf(
+                row.top,
+                row.height,
+                title.left,
+                title.top,
+                title.width,
+                detail.left,
+                detail.top,
+                detail.height,
+            )
             for (link in listOf(
                 HostLink.Offline,
                 HostLink.NeedsPairing(PairingLoss.REVOKED),
@@ -264,13 +274,19 @@ class SelectorPresentationTest {
                 menu.render(state(link))
                 menu.measureMenu()
                 assertSame(row, menu.rows.last())
-                assertEquals(bounds, listOf(row.top, row.height, title.left, title.width))
-                if (row.visibility == View.VISIBLE) {
-                    val visible = (0 until row.childCount).map { row.getChildAt(it) }
-                        .filter { it.visibility == View.VISIBLE }
-                    val center = (visible.minOf { it.top } + visible.maxOf { it.bottom }) / 2f
-                    assertEquals(row.height / 2f, center, 0.5f)
-                }
+                assertEquals(
+                    bounds,
+                    listOf(
+                        row.top,
+                        row.height,
+                        title.left,
+                        title.top,
+                        title.width,
+                        detail.left,
+                        detail.top,
+                        detail.height,
+                    ),
+                )
             }
         }
     }

@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.codyncspot.model.HostId
 import kotlin.math.abs
 
@@ -71,9 +72,12 @@ internal class SelectorRow(context: Context, private val hostId: HostId?) : Line
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        // A fixed selection column belongs to the whole row, independently of name or status width.
-        checkX = paddingLeft + 2f
-        checkY = height / 2f
+        val title = getChildAt(0) as? TextView ?: return
+        val room = title.width - title.paddingLeft - title.paddingRight
+        val shown = title.paint.measureText(title.text, 0, title.length()).coerceAtMost(room.toFloat())
+        // Single-line TextView may use a VERY_WIDE internal layout. Measure its visible centered span instead.
+        checkX = maxOf(paddingLeft + 2f, title.left + title.paddingLeft + (room - shown) / 2f - 20f)
+        checkY = title.top + title.height / 2f
     }
 
     fun cancelHold() {
