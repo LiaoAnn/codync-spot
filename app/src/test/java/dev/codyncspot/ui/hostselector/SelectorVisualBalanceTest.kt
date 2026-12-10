@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.TextView
 import dev.codyncspot.fake.SpotFixtures
 import dev.codyncspot.model.HostFilter
@@ -137,6 +138,31 @@ class SelectorVisualBalanceTest {
                 assertEquals(14f, ReflectionHelpers.getField<Float>(it, "checkX"))
                 assertEquals(it.height / 2f, ReflectionHelpers.getField<Float>(it, "checkY"))
             }
+        }
+    }
+
+    @Test fun openMenuBackdropDoesNotLeakADotAtTheRoundedPanelCorner() {
+        assertEquals(
+            "the page behind cannot make a dirty bump at the panel edge",
+            backdropPixel(Color.BLACK),
+            backdropPixel(Color.WHITE),
+        )
+    }
+
+    private fun backdropPixel(color: Int): Int {
+        val root = FrameLayout(context).apply {
+            setBackgroundColor(color)
+            addView(menu(HostLink.Connected), FrameLayout.LayoutParams(480, 480))
+        }
+        val spec = View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY)
+        root.measure(spec, spec)
+        root.layout(0, 0, 480, 480)
+        val bitmap = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        try {
+            root.draw(Canvas(bitmap))
+            return bitmap.getPixel(74, 391)
+        } finally {
+            bitmap.recycle()
         }
     }
 

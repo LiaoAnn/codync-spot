@@ -71,7 +71,8 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         visibility = GONE
         isFocusableInTouchMode = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        setBackgroundColor(Color.parseColor("#F2080A0E"))
+        // Isolate bright page dots at the curved panel edge; only the surface fade reveals the page.
+        setBackgroundColor(Color.parseColor("#FF080A0E"))
         setWillNotDraw(false)
         addView(hint)
     }

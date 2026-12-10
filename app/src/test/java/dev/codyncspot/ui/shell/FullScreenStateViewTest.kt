@@ -65,8 +65,8 @@ class FullScreenStateViewTest {
 
     @Test fun unpairedExplainsPlanAWithoutAnyInputOrButton() {
         val v = view(ShellScreen.Unpaired)
-        assertEquals("還沒有配對電腦", v.title.text.toString())
-        assertTrue(v.message.text.contains("codync-host pair"))
+        assertEquals("還沒有配對電腦", v.title.shown)
+        assertTrue(v.message.shown.contains("codync-host\u00A0pair"))
         assertEquals(View.GONE, v.primary.visibility)
         assertEquals(View.GONE, v.secondary.visibility)
     }
@@ -81,7 +81,7 @@ class FullScreenStateViewTest {
 
     @Test fun contactingShowsAMovingCharacterAndCancel() {
         val v = pairingView(PairingState.Contacting("我的電腦"))
-        assertEquals("正在聯絡「我的電腦」…", v.title.text.toString())
+        assertEquals("正在聯絡「我的電腦」…", v.title.shown)
         assertEquals(View.VISIBLE, v.avatar.visibility)
         assertTrue(v.avatar.contentDescription.contains("正在工作"))
         v.primary.performClick()
@@ -91,8 +91,8 @@ class FullScreenStateViewTest {
     @Test fun approvalShowsTheCodeAsThreePlusThree() {
         val v = pairingView(PairingState.AwaitingApproval("我的電腦", "482913"))
         assertEquals("482 913", v.code.text.toString())
-        assertEquals("核對「我的電腦」上顯示的碼", v.title.text.toString())
-        assertEquals("在電腦上確認是同一組數字", v.message.text.toString())
+        assertEquals("核對「我的電腦」上顯示的碼", v.title.shown)
+        assertEquals("在電腦上確認是同一組數字", v.message.shown)
         assertEquals("核對碼 4 8 2 9 1 3", v.code.contentDescription)
         v.primary.performClick()
         assertEquals(1, cancels)
@@ -100,7 +100,7 @@ class FullScreenStateViewTest {
 
     @Test fun pairedHasNoButton() {
         val v = pairingView(PairingState.Paired("我的電腦"))
-        assertEquals("已配對「我的電腦」", v.title.text.toString())
+        assertEquals("已配對「我的電腦」", v.title.shown)
         assertEquals(View.GONE, v.primary.visibility)
     }
 
@@ -108,7 +108,7 @@ class FullScreenStateViewTest {
         val seen = mutableSetOf<String>()
         for (reason in PairFailure.entries) {
             val v = pairingView(PairingState.Failed(reason))
-            val text = v.title.text.toString() + "|" + v.message.text.toString()
+            val text = v.title.shown + "|" + v.message.shown
             assertTrue("$reason: $text", v.title.text.isNotBlank() && v.message.text.isNotBlank())
             assertTrue(
                 "$reason in Chinese: $text",
@@ -118,9 +118,9 @@ class FullScreenStateViewTest {
             assertEquals("關閉", v.primary.text.toString())
         }
         assertEquals(PairFailure.entries.size, seen.size)
-        assertTrue(pairingView(PairingState.Failed(PairFailure.IN_ACCOUNT)).message.text.contains("沒有加入帳號"))
-        assertTrue(pairingView(PairingState.Failed(PairFailure.UNREACHABLE)).message.text.contains("Tailscale"))
-        assertTrue(pairingView(PairingState.Failed(PairFailure.TOO_MANY_HOSTS)).message.text.contains("忘記"))
+        assertTrue(pairingView(PairingState.Failed(PairFailure.IN_ACCOUNT)).message.shown.contains("沒有加入帳號"))
+        assertTrue(pairingView(PairingState.Failed(PairFailure.UNREACHABLE)).message.shown.contains("Tailscale"))
+        assertTrue(pairingView(PairingState.Failed(PairFailure.TOO_MANY_HOSTS)).message.shown.contains("忘記"))
     }
 
     @Test fun failureCloseCallsCancelPairing() {
@@ -130,9 +130,9 @@ class FullScreenStateViewTest {
 
     @Test fun forgetNamesTheHostAndHasTwoBigButtons() {
         val v = view(ShellScreen.Forget(SpotFixtures.mine)).laidOut()
-        assertEquals("要忘記「我的電腦」嗎？", v.title.text.toString())
-        assertTrue(v.message.text.contains("只清除 Spot 上的資料"))
-        assertTrue(v.message.text.contains("撤銷"))
+        assertEquals("要忘記「我的電腦」嗎？", v.title.shown)
+        assertTrue(v.message.shown.contains("只清除 Spot 上的資料"))
+        assertTrue(v.message.shown.contains("撤銷"))
         assertEquals("忘記", v.primary.text.toString())
         assertEquals("取消", v.secondary.text.toString())
         assertTrue(v.primary.height >= 64 && v.secondary.height >= 64)
@@ -145,8 +145,8 @@ class FullScreenStateViewTest {
 
     @Test fun longHostNameIsShortenedOnScreenButReadInFull() {
         val v = view(ShellScreen.Forget(SpotFixtures.longHost))
-        assertFalse(v.title.text.contains(SpotFixtures.longHost.name))
-        assertTrue(v.title.text.contains("…"))
+        assertFalse(v.title.shown.contains(SpotFixtures.longHost.name))
+        assertTrue(v.title.shown.contains("…"))
         assertTrue(v.title.contentDescription.contains(SpotFixtures.longHost.name))
     }
 
@@ -269,6 +269,9 @@ class FullScreenStateViewTest {
             )
         }
     }
+
+    /** The text as the reader sees it, without the invisible word joiners that keep words whole (#83). */
+    private val TextView.shown: String get() = WordKeeper.plain(text)
 
     private fun noEditText(group: ViewGroup): Boolean =
         (0 until group.childCount)
