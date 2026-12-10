@@ -86,7 +86,7 @@ class BotPageLayoutTest {
             assertFits(page, "1.3 $label")
             assertTrue(
                 "1.3 $label name is ${page.nameView.textSize} px",
-                kotlin.math.abs(page.nameView.textSize - 22 * 1.3f) < 0.5f,
+                kotlin.math.abs(page.nameView.textSize - 25 * 1.3f) < 0.5f, // Design 2c (#68).
             )
             assertTrue("1.3 $label host is ${page.hostView.textSize} px", page.hostView.textSize >= 20 * 1.3f - 0.5f)
             if (label == "long") assertTrue("1.3 shrinks the character", page.characterSize <= normal)

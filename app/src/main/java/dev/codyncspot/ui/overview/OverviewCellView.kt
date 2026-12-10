@@ -5,7 +5,6 @@ package dev.codyncspot.ui.overview
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Typeface
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.View
@@ -14,6 +13,7 @@ import android.widget.TextView
 import dev.codyncspot.R
 import dev.codyncspot.ui.common.BotAvatar
 import dev.codyncspot.ui.common.BotDotIndicator
+import dev.codyncspot.ui.common.SpotType
 
 /** One bot: its character with the name row (dot, then name) below. The whole cell is one touch target. */
 @SuppressLint("ViewConstructor") // Built in code with injected factories; never inflated from XML.
@@ -24,10 +24,9 @@ internal class OverviewCellView(
 ) : ViewGroup(context) {
     val name =
         TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(R.dimen.spot_text_body))
-            typeface = Typeface.DEFAULT_BOLD
             isSingleLine = true
             maxLines = 1
+            SpotType.apply(this, SpotType.Role.NAME)
             ellipsize = TextUtils.TruncateAt.END
             includeFontPadding = false
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO

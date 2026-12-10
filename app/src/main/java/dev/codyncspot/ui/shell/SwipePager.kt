@@ -154,6 +154,14 @@ class SwipePager(
         updateActive()
     }
 
+    /** Abandons a window's touch stream; a resumed window starts with a fresh DOWN. */
+    internal fun cancelInteraction() {
+        cancelChildTouch()
+        touching = false
+        finishSettle()
+        abortGesture()
+    }
+
     /** Drops every page view (when the pager is out of use). */
     fun clear() {
         finishSettle()

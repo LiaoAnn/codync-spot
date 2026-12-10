@@ -73,11 +73,7 @@ class BotHeaderDesignScreenshotTest {
     }
 
     private fun shoot(label: String, host: HostSnapshot, target: BotSummary, offset: Pair<Int, Int> = 0 to 0) {
-        val bots = listOf(
-            SpotFixtures.bot(host.host, "design-before", "前一個", position = 0),
-            target.copy(pinned = false, position = 1),
-            SpotFixtures.bot(host.host, "design-after", "後一個", position = 2),
-        )
+        val bots = botsAround(host, target)
         val state = SpotState(listOf(host.copy(bots = bots)), PairingState.Idle)
         val screen = SpotScreenView(
             context,
@@ -97,7 +93,7 @@ class BotHeaderDesignScreenshotTest {
         val file = RoundShot.capture(screen, "bot-v2-$variant-$label")
         val page = (screen.botPager.pageAt(screen.botPager.currentIndex) as DesignBotPage).view
         BotPageTestKit.assertFits(page, label)
-        assertEquals(1, screen.botPager.currentIndex)
+        assertEquals(screen.selection.bots.indexOfFirst { it.key == target.key }, screen.botPager.currentIndex)
         assertTrue(page.characterSize in 140..200)
         for (part in BotPageTestKit.shown(page)) {
             val box = screenBounds(part)
@@ -116,13 +112,29 @@ class BotHeaderDesignScreenshotTest {
             assertTrue("$label actual arrow", pixels > 20)
         }
         val scale = context.resources.configuration.fontScale
-        assertEquals(22f * scale, page.nameView.textSize, 0.5f)
+        assertEquals(25f * scale, page.nameView.textSize, 0.5f) // Design 2c (#68).
         java.io.File(file.parentFile, "bot-v2-$variant-$label.txt").writeText(
             "fontScale=$scale namePx=${page.nameView.textSize} hostPx=${page.hostView.textSize} " +
                 "characterPx=${page.characterSize} nameTop=${page.nameView.top} " +
                 "characterBottom=${page.avatar.view.bottom} noticeBottom=${page.noteView.bottom}\n",
         )
     }
+
+    private fun botsAround(host: HostSnapshot, target: BotSummary) = listOf(
+        SpotFixtures.bot(
+            host.host,
+            "design-before",
+            "前一個",
+            position = 0,
+        ).copy(status = target.status, dot = target.dot),
+        target.copy(pinned = false, position = 1),
+        SpotFixtures.bot(
+            host.host,
+            "design-after",
+            "後一個",
+            position = 2,
+        ).copy(status = target.status, dot = target.dot),
+    )
 
     private fun screenBounds(view: View): Rect {
         var x = 0f

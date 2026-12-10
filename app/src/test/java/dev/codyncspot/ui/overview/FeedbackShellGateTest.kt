@@ -55,7 +55,9 @@ class FeedbackShellGateTest {
         indicator.feedback.animator?.currentPlayTime = 40L
         bind(BotDot.NEEDS_YOU)
         assertTrue(indicator.feedback.running)
-        overview.onHostLongPressed(SpotFixtures.mine.id)
+        overview.onHostSelectorRequested(null)
+        assertFalse("selector overlay closes dot gate", indicator.feedback.running)
+        screen.selector.onForgetRequested(SpotFixtures.mine.id)
         assertFalse("forget overlay closes dot gate", indicator.feedback.running)
         screen.handleBack()
         screen.openBot(bot.key)

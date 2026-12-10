@@ -38,6 +38,7 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     private var first = 0
     private var capacity = 3
     private var rowHeight = 84
+    private var hintHeight = HINT_HEIGHT
     private var cx = 240f
     private var cy = 240f
     private var radius = 240f
@@ -47,6 +48,7 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var restoreFocus: View? = null
     private var opened = false
+    private var motionAllowed = false
     private var fade: ValueAnimator? = null
     private val easing = DecelerateInterpolator()
 
@@ -60,6 +62,7 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
 
     private fun label(size: Float) = TextView(context).apply {
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, size)
+        typeface = dev.codyncspot.ui.common.SpotType.typeface() // #68: one Regular face for Han, Latin, digits.
         setTextColor(context.getColor(R.color.spot_text))
         gravity = Gravity.START
         includeFontPadding = false
@@ -170,11 +173,16 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         fadeToState()
     }
 
+    override fun setAnimating(on: Boolean) {
+        motionAllowed = on
+        if (!on) finishFade(updateVisibility = visibility == VISIBLE)
+    }
+
     private fun fadeToState() {
         fade?.cancel()
         fade = null
         val target = if (opened) 1f else 0f
-        val visible = isAttachedToWindow && isShown && windowVisibility == VISIBLE
+        val visible = motionAllowed && isAttachedToWindow && isShown && windowVisibility == VISIBLE
         if (!visible || !ValueAnimator.areAnimatorsEnabled()) {
             alpha = target
             visibility = if (opened) VISIBLE else GONE
@@ -261,12 +269,13 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
                 row.measure(exact(rowWidth(MENU_TOP + slot * rowHeight, rowHeight)), exact(rowHeight))
             }
         }
+        hintHeight = maxOf(HINT_HEIGHT, hint.lineHeight)
         hint.measure(
             MeasureSpec.makeMeasureSpec(
-                rowWidth(MENU_TOP + capacity * rowHeight + HINT_GAP, HINT_HEIGHT),
+                rowWidth(MENU_TOP + capacity * rowHeight + HINT_GAP, hintHeight),
                 MeasureSpec.AT_MOST,
             ),
-            exact(HINT_HEIGHT),
+            exact(hintHeight),
         )
     }
 

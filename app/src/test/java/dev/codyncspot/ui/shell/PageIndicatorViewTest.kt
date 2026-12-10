@@ -65,6 +65,14 @@ class PageIndicatorViewTest {
         assertEquals(View.VISIBLE, view.visibility)
     }
 
+    /** #68: Noto Sans CJK's bounding box is 2.86 em tall; the numbers take the face's line box (1.45 em), not that. */
+    @Test fun numbersTakeTheLineBoxNotTheFontBoundingBox() {
+        val view = indicator().apply { setPages(9, 2, numbersOnly = false) }.measured()
+        val metrics = view.textPaint.fontMetrics
+        assertEquals(kotlin.math.ceil(metrics.descent - metrics.ascent).toInt(), view.measuredHeight)
+        assertTrue("height ${view.measuredHeight}", view.measuredHeight <= 30)
+    }
+
     @Test fun measuresWholeTextBoxAndGrowsWithFontScale() {
         val normal = indicator().apply { setPages(1000, 998, numbersOnly = true) }.measured()
         RuntimeEnvironment.setFontScale(1.3f)

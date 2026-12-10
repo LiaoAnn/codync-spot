@@ -4,6 +4,7 @@ package dev.codyncspot.ui.overview
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Typeface
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -16,6 +17,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import dev.codyncspot.R
+import dev.codyncspot.ui.common.SpotType
 import kotlin.math.ceil
 import kotlin.math.hypot
 
@@ -34,11 +36,12 @@ internal class HostHeaderView(
             if (value) {
                 name.setTextSize(TypedValue.COMPLEX_UNIT_SP, SELECTOR_TITLE_SP)
             } else {
-                name.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.spot_text_body))
+                SpotType.apply(name, SpotType.Role.HOST)
             }
         }
-    private val arrow = text(R.color.spot_text).apply {
+    internal val arrow = text(R.color.spot_text).apply {
         text = " ▾"
+        typeface = Typeface.DEFAULT // A control, not text: Noto Sans CJK's ▾ is far smaller than the symbol font's.
         visibility = GONE
     }
     val icon = ComputerIconView(context)
@@ -97,10 +100,10 @@ internal class HostHeaderView(
     private fun text(color: Int) =
         TextView(context).apply {
             setTextColor(context.getColor(color))
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(R.dimen.spot_text_body))
             isSingleLine = true
+            maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            includeFontPadding = false
+            SpotType.apply(this, SpotType.Role.HOST)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 

@@ -24,6 +24,10 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         presentation = app.createPresentation(this)
         screen.setForeground(false)
+        screen.onPreferenceFailure = { android.util.Log.w("SpotBot", "Computer selection preference unavailable") }
+        if (screen.preferenceError != null) {
+            android.util.Log.w("SpotBot", "Computer selection preference unavailable")
+        }
         screen.onForgetHost = { app.repository.forget(it) }
         setContentView(screen)
         ImmersiveMode.apply(window)
@@ -48,7 +52,8 @@ class MainActivity : Activity() {
                 app.repository.cancelPairing()
             }
         }
-        presentation.bind(state)
+        // repository.start() loads the complete paired-host list synchronously before collection begins.
+        presentation.bind(state, hostsInitialized = true)
     }
 
     override fun onStop() {

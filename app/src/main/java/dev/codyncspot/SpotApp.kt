@@ -6,19 +6,25 @@ import dev.codyncspot.connection.HostConnectionFactoryImpl
 import dev.codyncspot.connection.OkHttpSocketDialer
 import dev.codyncspot.connection.PairerImpl
 import dev.codyncspot.data.Clock
+import dev.codyncspot.data.HostFilterStore
 import dev.codyncspot.data.SpotRepository
 import dev.codyncspot.data.SystemClock
 import dev.codyncspot.model.BotKey
 import dev.codyncspot.model.BotSummary
+import dev.codyncspot.model.HostHealthSummary
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostSnapshot
+import dev.codyncspot.model.OverviewGridPage
 import dev.codyncspot.model.OverviewPage
 import dev.codyncspot.model.SpotState
 import dev.codyncspot.pairing.AdbPairingInbox
 import dev.codyncspot.spot.SpotRepositoryImpl
 import dev.codyncspot.storage.AndroidCredentialStore
+import dev.codyncspot.storage.AndroidHostFilterStore
 import dev.codyncspot.ui.avatar.AvatarComponents
 import dev.codyncspot.ui.bot.BotPageView
+import dev.codyncspot.ui.common.HostSelectorFactory
+import dev.codyncspot.ui.hostselector.HostSelectorView
 import dev.codyncspot.ui.overview.OverviewPageView
 import dev.codyncspot.ui.shell.ShellBotPage
 import dev.codyncspot.ui.shell.ShellOverviewPage
@@ -42,11 +48,17 @@ open class SpotApp : Application() {
         )
     }
 
-    fun createPresentation(context: Context) = SpotPresentation(context, clock)
+    open val hostFilterStore: HostFilterStore by lazy { AndroidHostFilterStore(this) }
+
+    fun createPresentation(context: Context) = SpotPresentation(context, clock, hostFilterStore)
 }
 
 /** Refresh the lookup before surviving pages rebind, including member-only changes. */
-class SpotPresentation(context: Context, clock: Clock) {
+class SpotPresentation(
+    context: Context,
+    clock: Clock,
+    filterStore: HostFilterStore = AndroidHostFilterStore(context),
+) {
     private var members: Map<BotKey, BotSummary> = emptyMap()
     private val components = AvatarComponents(clock) { members[it] }
     val screen = SpotScreenView(
@@ -54,11 +66,13 @@ class SpotPresentation(context: Context, clock: Clock) {
         { OverviewAdapter(OverviewPageView(it, components.avatars, components.dots, components.statusLabels, clock)) },
         { BotAdapter(BotPageView(it, components.avatars, components.dots, components.statusLabels, clock)) },
         clock,
+        filterStore,
+        HostSelectorFactory { HostSelectorView(it) },
     )
 
-    fun bind(state: SpotState) {
+    fun bind(state: SpotState, hostsInitialized: Boolean = true) {
         members = state.hosts.flatMap { it.bots }.associateBy { it.key }
-        screen.bind(state)
+        screen.bind(state, hostsInitialized)
     }
 }
 
@@ -71,7 +85,15 @@ private class OverviewAdapter(override val view: OverviewPageView) : ShellOvervi
         get() = view.onHostLongPressed
         set(value) { view.onHostLongPressed = value }
 
+    override fun setPagePosition(index: Int, count: Int) = view.setPagePosition(index, count)
+
     override fun bind(page: OverviewPage) = view.bind(page)
+
+    override fun bind(page: OverviewGridPage, health: HostHealthSummary) = view.bind(page, health)
+
+    override var onHostSelectorRequested: (HostId?) -> Unit
+        get() = view.onHostSelectorRequested
+        set(value) { view.onHostSelectorRequested = value }
 
     override fun setActive(active: Boolean) = view.setActive(active)
 

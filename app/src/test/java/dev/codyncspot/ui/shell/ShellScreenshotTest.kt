@@ -94,14 +94,16 @@ class ShellScreenshotTest {
 
     @Test fun forget() {
         val view = screen(SpotFixtures.twoHosts)
-        view.overviewPage().onHostLongPressed(mine.id)
+        view.requestForget(mine.id)
+        assertEquals(mine.id, (view.overlay.screen as? ShellScreen.Forget)?.host?.id)
         shoot(view, "forget-confirm")
     }
 
     @Test fun forgetLargeFont() {
         large()
         val view = screen(SpotFixtures.twoHosts)
-        view.overviewPage().onHostLongPressed(mine.id)
+        view.requestForget(mine.id)
+        assertEquals(mine.id, (view.overlay.screen as? ShellScreen.Forget)?.host?.id)
         shoot(view, "forget-confirm-font-1.3")
     }
 
@@ -109,7 +111,8 @@ class ShellScreenshotTest {
     @Test fun forgetLongNameLargeFontMoved() {
         large()
         val view = screen(SpotFixtures.oddities, offset = 4 to 4)
-        view.overviewPage().onHostLongPressed(SpotFixtures.longHost.id)
+        view.requestForget(SpotFixtures.longHost.id)
+        assertEquals(SpotFixtures.longHost.id, (view.overlay.screen as? ShellScreen.Forget)?.host?.id)
         shoot(view, "forget-confirm-long-name-font-1.3-offset")
     }
 
@@ -147,5 +150,14 @@ class ShellScreenshotTest {
         shoot(view, "pager-bot-indicator-font-1.3-offset")
     }
 
-    private fun SpotScreenView.overviewPage() = overviewPager.pageAt(overviewPager.currentIndex) as FakeOverviewPage
+    private fun SpotScreenView.requestForget(id: dev.codyncspot.model.HostId) {
+        val offset = targetOffset
+        val activity = host(this)
+        applyBurnIn(offset.first, offset.second)
+        idle(FRAME_SETTLE_MS)
+        requestSelector()
+        selector.onForgetRequested(id)
+        setForeground(false)
+        activity.finish()
+    }
 }

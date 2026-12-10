@@ -50,6 +50,7 @@ class SelectorMotionTest {
             android.view.View.VISIBLE,
         )
         activity.get().window.decorView.dispatchWindowVisibilityChanged(android.view.View.VISIBLE)
+        view.setAnimating(true)
         trigger.requestFocus()
         view.setOpen(true)
         dev.codyncspot.RoundShot.capture(root, "motion-selector-open-000")
@@ -71,6 +72,7 @@ class SelectorMotionTest {
         assertTrue("second close restores trigger", trigger.hasFocus())
         view.setOpen(true)
         view.visibility = android.view.View.INVISIBLE
+        view.setAnimating(false)
         activity.get().window.decorView.dispatchWindowVisibilityChanged(android.view.View.GONE)
         org.junit.Assert.assertEquals(android.view.View.INVISIBLE, view.visibility)
         view.setOpen(false)
@@ -91,6 +93,7 @@ class SelectorMotionTest {
         org.junit.Assert.assertEquals(1, checked)
         view.setOpen(true)
         view.visibility = android.view.View.INVISIBLE
+        view.setAnimating(false)
         org.junit.Assert.assertEquals(android.view.View.INVISIBLE, view.visibility)
         org.junit.Assert.assertEquals(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -109,6 +112,7 @@ class SelectorMotionTest {
             android.view.View.VISIBLE,
         )
         activity.get().window.decorView.dispatchWindowVisibilityChanged(android.view.View.VISIBLE)
+        view.setAnimating(true)
         val scale = android.animation.ValueAnimator::class.java.getDeclaredMethod(
             "setDurationScale",
             java.lang.Float.TYPE,

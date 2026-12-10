@@ -72,6 +72,7 @@ class MotionPreviewScreenshotTest {
         page.setActive(true)
         val state = HostSelectorState(selected, SpotFixtures.twoHosts.hosts)
         menu.render(state)
+        menu.setAnimating(true)
         menu.setOpen(true)
         frames(root, ReflectionHelpers.getField(menu, "fade"), "selector-open")
         menu.onSelected = {

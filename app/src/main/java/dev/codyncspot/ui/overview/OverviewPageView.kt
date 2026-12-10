@@ -2,7 +2,6 @@ package dev.codyncspot.ui.overview
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +20,7 @@ import dev.codyncspot.ui.avatar.dotText
 import dev.codyncspot.ui.avatar.statusText
 import dev.codyncspot.ui.common.BotAvatarFactory
 import dev.codyncspot.ui.common.BotDotFactory
+import dev.codyncspot.ui.common.SpotType
 import dev.codyncspot.ui.common.StateNoticeView
 import dev.codyncspot.ui.common.StatusLabelFactory
 import dev.codyncspot.ui.hostselector.selectorHealthText
@@ -105,6 +105,12 @@ class OverviewPageView(
         invalidate()
     }
 
+    /** The shell supplies selected-range pagination without changing the mixed-grid contract. */
+    fun setPagePosition(index: Int, count: Int) {
+        header.page.text = context.getString(R.string.overview_page, index + 1, count)
+        requestLayout()
+    }
+
     private var mixedPage: OverviewGridPage? = null
 
     /** Header sends null; health notice focuses the first affected host. No forget action in mixed mode. */
@@ -119,9 +125,9 @@ class OverviewPageView(
     internal val headerIcon: View get() = header.icon
     internal val headerName: TextView get() = header.name
     internal val headerPage: TextView get() = header.page
-    internal val notice = text(R.dimen.spot_text_body, R.color.spot_text_secondary, NOTICE_LINES)
-    internal val messageTitle = text(R.dimen.spot_text_title, R.color.spot_text, TITLE_LINES)
-    internal val messageBody = text(R.dimen.spot_text_body, R.color.spot_text_secondary, BODY_LINES)
+    internal val notice = text(SpotType.Role.BODY, R.color.spot_text_secondary, NOTICE_LINES)
+    internal val messageTitle = text(SpotType.Role.TITLE, R.color.spot_text, TITLE_LINES)
+    internal val messageBody = text(SpotType.Role.BODY, R.color.spot_text_secondary, BODY_LINES)
 
     private var viewport = RoundViewport.DEFAULT
     private var page: OverviewPage? = null
@@ -138,16 +144,15 @@ class OverviewPageView(
     }
 
     private fun text(
-        size: Int,
+        role: SpotType.Role,
         color: Int,
         lines: Int,
     ) = StateNoticeView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, context.resources.getDimension(size))
         setTextColor(context.getColor(color))
         gravity = Gravity.CENTER
         maxLines = lines
         ellipsize = android.text.TextUtils.TruncateAt.END
-        includeFontPadding = false
+        SpotType.apply(this, role)
         visibility = GONE
     }
 
@@ -467,7 +472,10 @@ class OverviewPageView(
         const val MIN_TOUCH = 64
         const val HEADER_PAD = 3f
         const val LARGE_FONT_GROWTH = 0.3f
-        const val NORMAL_HEADER_EXTRA = 6f
+
+        /** Header row to the first characters: 3 + 3 + 10 = 16 px (design 2c keeps the header airy, #68). */
+        const val NORMAL_HEADER_EXTRA = 10f
+
         const val LARGE_FONT_HEADER_EXTRA = 28f
         const val HEADER_HALF_WIDTH = 120f
         const val TEXT_EDGE = 6f

@@ -71,7 +71,8 @@ class BotHeaderRequirementsTest {
                 page.nameView.top,
                 if (page.dot.view.visibility == View.VISIBLE) page.dot.view.top else page.nameView.top,
             )
-            assertTrue("$label name and dot retain their gap", rowTop >= page.avatar.view.bottom + 12)
+            // Design 2c (#68): 12 px to the name's ink, 10 px to Android's taller (37 px) name box.
+            assertTrue("$label name and dot retain their gap", rowTop >= page.avatar.view.bottom + 10)
             assertEquals(2, page.header.childCount)
             for (child in listOf(page.header.icon, page.header.name)) {
                 val rect = bounds(child).apply { offset(page.header.left, page.header.top) }

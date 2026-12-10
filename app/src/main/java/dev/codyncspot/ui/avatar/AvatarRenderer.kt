@@ -11,12 +11,13 @@ import android.graphics.Paint
 import dev.codyncspot.R
 import dev.codyncspot.model.BotStatus
 import dev.codyncspot.model.BotSummary
+import dev.codyncspot.ui.common.SpotType
 import kotlin.math.PI
 import kotlin.math.round
 import kotlin.math.sin
 
 internal class AvatarRenderer(private val context: Context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = SpotType.typeface() }
     private val ink = AvatarInk()
     private var bot: BotSummary? = null
     private var geometry: AvatarGeometry? = null
@@ -76,9 +77,7 @@ internal class AvatarRenderer(private val context: Context) {
                 paint.alpha = 255
                 paint.textSize = size * .24f
                 paint.textAlign = Paint.Align.CENTER
-                paint.isFakeBoldText = true
                 canvas.drawText(more, size * .75f, size * .75f - (paint.ascent() + paint.descent()) / 2, paint)
-                paint.isFakeBoldText = false
             }
         }
         if (badge && value.status == BotStatus.NEEDS_YOU) drawBadge(canvas, size, value.lead)
@@ -158,8 +157,6 @@ internal class AvatarRenderer(private val context: Context) {
         paint.color = onWarning
         paint.textSize = size * .1f
         paint.textAlign = Paint.Align.CENTER
-        paint.isFakeBoldText = true
         canvas.drawText("!", x, y - (paint.ascent() + paint.descent()) / 2, paint)
-        paint.isFakeBoldText = false
     }
 }

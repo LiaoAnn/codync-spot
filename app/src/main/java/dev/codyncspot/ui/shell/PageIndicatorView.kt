@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.util.TypedValue
 import android.view.View
 import dev.codyncspot.R
+import dev.codyncspot.ui.common.SpotType
 import kotlin.math.ceil
 
 /**
@@ -34,11 +35,12 @@ class PageIndicatorView(
     private val gap = DOT_GAP_DP * density
     private val ring = RING_DP * density
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val textPaint =
+    internal val textPaint =
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = context.getColor(R.color.spot_text)
             textAlign = Paint.Align.CENTER
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SP, res.displayMetrics)
+            typeface = SpotType.typeface()
         }
 
     init {
@@ -75,16 +77,17 @@ class PageIndicatorView(
             val w = (pageCount - 1) * (2 * small + gap) + 2 * big
             setMeasuredDimension(ceil(w).toInt(), ceil(2 * big).toInt())
         } else {
+            // The face's line box (ascent to descent): Noto Sans CJK's bounding box (top to bottom) is twice as tall.
             val metrics = textPaint.fontMetrics
             val w = textPaint.measureText(label)
-            setMeasuredDimension(ceil(w).toInt(), ceil(metrics.bottom - metrics.top).toInt())
+            setMeasuredDimension(ceil(w).toInt(), ceil(metrics.descent - metrics.ascent).toInt())
         }
     }
 
     override fun onDraw(canvas: Canvas) {
         if (pageCount <= 1) return
         if (!showsDots) {
-            canvas.drawText(label, width / 2f, -textPaint.fontMetrics.top, textPaint)
+            canvas.drawText(label, width / 2f, -textPaint.fontMetrics.ascent, textPaint)
             return
         }
         val cy = height / 2f
