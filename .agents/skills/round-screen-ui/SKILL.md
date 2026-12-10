@@ -1,6 +1,6 @@
 ---
 name: round-screen-ui
-description: Use when designing or changing any screen, layout, text size, colour, animation or touch target for the Echo Spot's 480x480 round display, when hiding the system bars (immersive mode), or when making or reading round screenshots.
+description: Use when designing or changing any screen, layout, text size, colour, animation or touch target for the Echo Spot's 480x480 round display, when hiding the system bars (immersive mode), when making or reading round screenshots, or when reviewing a UI change before the owner sees it.
 ---
 
 # UI for a 480×480 round screen
@@ -75,9 +75,37 @@ For each PNG check: is anything important touching or cut by the circle's edge? 
 edge wasted? Do long names wrap or end in an ellipsis instead of overflowing? Is the contrast enough
 on the dark background? Is every state readable without colour?
 
+## Visual design review (before the owner sees any image)
+The owner must never be the one who finds misaligned text or uneven rows. Before a UI change goes to
+the owner, **another agent** (not the one who built it) reviews every round PNG (the 1.3 ones
+included) with a designer's eye: one PNG at a time, every item below, judged on the pixels (not on
+gravity or layout params). Anything that fails is fixed, re-shot and reviewed again; only then do the
+images go to the owner. The PR lists the result of each item (pass, or what was fixed) and the PNGs it
+was checked on.
+
+1. **Centring and alignment**: text in one group shares one alignment (no left-aligned status under
+   centred names); what is meant to be centred is really centred, in its container and in the circle.
+2. **Repeated elements evenly divided and spaced**: the same row height, the same vertical position of
+   the text in each row, the same top and bottom padding, and a selected or pressed background that
+   covers the same area on every row.
+3. **Text hierarchy**: primary and secondary information clearly differ in size and colour; use the
+   `SpotType` roles (weight is fixed: the face is Regular only, no synthetic bold).
+4. **No unnecessary words**: the normal state says nothing extra (e.g. no "已連線" while connected).
+5. **No overflow**: text and backgrounds stay inside their container and don't cover the content
+   behind; an overlay (selector, panel) is clearly set off from the page behind it.
+6. **Fits the 480 px circle**: the shape follows the circle; space near the edge is neither wasted
+   nor squeezed.
+7. **Consistent with the other screens**: the same type sizes, colours, corner radii and spacing steps.
+8. **No jumping between states**: fixed slots and positions when a state changes (a status appears or
+   goes away, the selection moves, data arrives); compare the state PNGs side by side.
+
+Images for the owner: normal font scale only (the 1.3 PNGs are only for the per-state checks above,
+never sent), as PNGs or one self-contained page; no zip.
+
 ## Check every UI change
-1. `./dev/round-shots`, then open each PNG and go through the checklist above.
-2. The real Spot (owner only, from a machine on the tailnet): `./dev/install-spot`, then
+1. `./dev/round-shots`, then open each PNG and go through the per-state checklist above.
+2. The visual design review above, by another agent, until every item passes.
+3. The real Spot (owner only, from a machine on the tailnet): `./dev/install-spot`, then
    `./dev/screenshot ui.png`. Agents never touch the device: say what is left for the owner to confirm
    (immersive mode, touch, speed).
-3. Mention in your report what you saw.
+4. Mention in your report what you saw.
