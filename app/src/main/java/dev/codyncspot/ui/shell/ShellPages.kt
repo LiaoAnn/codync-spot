@@ -49,17 +49,21 @@ interface ShellPage {
     )
 }
 
-/** Overview page boundary: legacy host pages remain usable until #51 switches to the mixed grid. */
+/** Production overview boundary: the shell dispatches only mixed grids with selected-range health. */
 interface ShellOverviewPage : ShellPage {
-    /** Legacy path used by the existing adapter only; never a fallback for mixed pages. */
-    fun bind(page: OverviewPage)
+    /**
+     * Historical single-host seam for explicit legacy adapters/tests only. Production adapters do not implement it.
+     * Retained for source callers; neither binding overload is a fallback for the other.
+     */
+    fun bind(page: OverviewPage): Unit =
+        throw UnsupportedOperationException("Legacy overview binding is not supported by this adapter")
 
     /**
      * Mixed page, selected scope (page.scope) and health of the entire selected range, including empty hosts.
      * Resolve a Single header name from health.hosts; All always names the scope, never a current host.
      * Each slot owns its host and freshness. Do not invoke legacy host-long-press or host accessibility actions
      * in this mode: forgetting belongs to a specific selector row and its confirmation.
-     * Existing adapters deliberately fail until #49 implements this and #51 switches the shell over.
+     * Adapters must implement this to be used by SpotScreenView; the default deliberately fails without fallback.
      */
     fun bind(page: OverviewGridPage, health: HostHealthSummary): Unit =
         throw UnsupportedOperationException("Mixed overview binding is not implemented")

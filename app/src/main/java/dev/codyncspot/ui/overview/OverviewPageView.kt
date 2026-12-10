@@ -14,6 +14,7 @@ import dev.codyncspot.model.HostFilter
 import dev.codyncspot.model.HostHealthSummary
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostLink
+import dev.codyncspot.model.HostSnapshot
 import dev.codyncspot.model.OverviewGridPage
 import dev.codyncspot.model.OverviewPage
 import dev.codyncspot.ui.avatar.dotText
@@ -34,8 +35,9 @@ import kotlin.math.max
 import kotlin.math.sqrt
 
 /**
- * One overview page (#20): one host's 1 to 4 bots on the whole radius-240 circle, the host's name and page number
- * on top. The pager (#22) puts pages side by side, draws the page dots under the content bottom, calls [setActive]
+ * Production mixed overview: up to four host-owned slots, with selected-scope header and range health.
+ * The single-host bind overload remains an isolated compatibility seam for explicit callers/tests.
+ * The pager puts pages side by side, draws the page dots under the content bottom, calls [setActive]
  * for the page on screen and [setRoundViewport] for burn-in shifts. The page keeps its nominal layout around its own
  * centre and only fits it to the circle it is given: it never translates itself or shifts back against the shell.
  *
@@ -98,7 +100,7 @@ class OverviewPageView(
             bindCell(
                 cells[i],
                 item.bot,
-                OverviewPage(item.host, listOf(item.bot), 0, 1),
+                item.host,
                 HostNote.Bots(line, !item.isFresh, !item.isFresh),
             )
         }
@@ -164,7 +166,10 @@ class OverviewPageView(
         visibility = GONE
     }
 
-    /** Show [page]. Every bot is bound again, even an equal one, so a group's members are re-read (#16 resolver). */
+    /**
+     * Historical single-host layout for explicit callers/tests; never dispatched by the production shell.
+     * Every bot is rebound so group members are re-read. Mixed binding never falls back to this overload.
+     */
     fun bind(page: OverviewPage) {
         if (notice.parent == null) addView(notice, 1)
         // The shell's action belongs to one host: never let it run on another host's page (#18 sets it again).
@@ -213,19 +218,19 @@ class OverviewPageView(
         )
         val bots = page.bots.take(MAX_CELLS)
         resizeCells(bots.size)
-        bots.forEachIndexed { i, bot -> bindCell(cells[i], bot, page, note) }
+        bots.forEachIndexed { i, bot -> bindCell(cells[i], bot, page.host, note) }
     }
 
     private fun bindCell(
         cell: OverviewCellView,
         bot: BotSummary,
-        page: OverviewPage,
+        host: HostSnapshot,
         note: HostNote.Bots,
     ) {
         cell.avatar.bind(bot)
         if (cell.boundKey != bot.key) cell.dot.resetAnimation()
         cell.boundKey = bot.key
-        cell.dot.setAnimating(active && page.host.link == HostLink.Connected && page.host.rosterReady)
+        cell.dot.setAnimating(active && host.link == HostLink.Connected && host.rosterReady)
         cell.dot.bind(bot.dot)
         cell.name.text = bot.name
         cell.name.setTextColor(context.getColor(if (note.stale) R.color.spot_text_secondary else R.color.spot_text))
@@ -237,7 +242,7 @@ class OverviewPageView(
                 bot.name,
                 context.statusText(bot.status),
                 context.dotText(bot.dot),
-                page.host.host.name,
+                host.host.name,
             )
         cell.contentDescription =
             if (note.line == null) {
