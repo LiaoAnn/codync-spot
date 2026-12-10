@@ -217,13 +217,13 @@ class BotPageLayoutTest {
     }
 
     @Test
-    fun fixedDotSlotKeepsTheNameStillAndTheCombinedRowCentred() {
+    fun hangingDotKeepsTheNameStillAndTheNameItselfCentred() {
         val page = page(SpotFixtures.mineBots[0], mine)
         assertEquals(View.INVISIBLE, page.dot.view.visibility)
         val withDot = page(SpotFixtures.mineBots[0].copy(dot = BotDot.UNREAD), mine)
         assertEquals(page.nameView.left, withDot.nameView.left)
         assertEquals(page.nameView.right, withDot.nameView.right)
-        val row = (withDot.dot.view.left + withDot.nameView.right) / 2f
+        val row = (withDot.nameView.left + withDot.nameView.right) / 2f
         assertEquals(240f, row, 1f)
         assertTrue(withDot.dot.view.right <= withDot.nameView.left)
     }

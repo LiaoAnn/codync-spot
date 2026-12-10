@@ -8,9 +8,6 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Bundle
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -74,7 +71,8 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         visibility = GONE
         isFocusableInTouchMode = true
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
-        setBackgroundColor(Color.parseColor("#F2080A0E"))
+        // Isolate bright page dots at the curved panel edge; only the surface fade reveals the page.
+        setBackgroundColor(Color.parseColor("#FF080A0E"))
         setWillNotDraw(false)
         addView(hint)
     }
@@ -149,8 +147,8 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         if (host == null) return
         val short = selectorHealthSummary(context, host)
         (row.getChildAt(1) as TextView).apply {
-            text = if (short.isEmpty()) "" else statusLine(short, selectorNeedsAttention(host))
-            visibility = if (short.isEmpty()) INVISIBLE else VISIBLE
+            text = short
+            visibility = if (short.isEmpty()) GONE else VISIBLE
         }
     }
 
@@ -163,31 +161,22 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             label(TITLE_SP).apply { setPadding(SELECT_PAD, 0, SELECT_PAD, 0) },
             rowLabel(),
         )
-        if (id != null) {
-            addView(
-                label(BODY_SP).apply {
-                    maxLines = 1
-                    minLines = 1
-                    setTextColor(context.getColor(R.color.spot_text_secondary))
-                },
-                rowLabel(),
-            )
-        }
+        // Only visible content participates in the fixed row: name alone, or name plus one status line.
+        addView(
+            label(BODY_SP).apply {
+                maxLines = 1
+                minLines = 1
+                visibility = GONE
+                setTextColor(context.getColor(R.color.spot_text_secondary))
+            },
+            rowLabel(),
+        )
     }
 
     private fun rowLabel() = android.widget.LinearLayout.LayoutParams(
         LayoutParams.MATCH_PARENT,
         LayoutParams.WRAP_CONTENT,
     )
-
-    private fun statusLine(text: String, problem: Boolean): CharSequence = SpannableString("• " + text).apply {
-        setSpan(
-            ForegroundColorSpan(Color.parseColor(if (problem) "#D9B48A" else "#9CA6B3")),
-            0,
-            1,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
-    }
 
     private fun confirmRow(row: SelectorRow) {
         rows.forEach { it.showSelected(it === row) }
@@ -311,7 +300,7 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         val large = resources.configuration.fontScale > LARGE_FONT_THRESHOLD
         rowHeight = if (large) LARGE_ROW_HEIGHT else ROW_HEIGHT
         hintHeight = maxOf(HINT_HEIGHT, hint.lineHeight * if (large) 2 else 1)
-        val listRoom = min(bottom - PANEL_PAD, LIST_BOTTOM) - MENU_TOP - HINT_GAP - hintHeight
+        val listRoom = min(bottom - FOOTER_PAD, LIST_BOTTOM) - MENU_TOP - HINT_GAP - hintHeight
         capacity = min(MAX_ROWS, (listRoom / rowHeight).toInt()).coerceAtLeast(1)
         visibleRows = min(capacity, rows.size)
         if (pendingFocus) {
@@ -354,7 +343,7 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             (width - panelWidth) / 2f,
             MENU_TOP - PANEL_PAD.toFloat(),
             (width + panelWidth) / 2f,
-            (hint.bottom + PANEL_PAD).toFloat(),
+            (hint.bottom + FOOTER_PAD).toFloat(),
         )
         if (focusAfterLayout) {
             val wanted = state?.focusHostId?.let { id -> state?.hosts?.indexOfFirst { it.host.id == id }?.plus(1) }
@@ -460,10 +449,11 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
         const val LARGE_ROW_HEIGHT = 112
         const val ROW_HEIGHT = 88
         const val LIST_BOTTOM = 424f
-        const val HINT_GAP = 12
+        const val HINT_GAP = 8
         const val HINT_HEIGHT = 32
         const val HINT_SP = 18f
         const val PANEL_PAD = 12
+        const val FOOTER_PAD = 8
         const val PANEL_RADIUS = 36f
         const val SELECT_PAD = 24
     }

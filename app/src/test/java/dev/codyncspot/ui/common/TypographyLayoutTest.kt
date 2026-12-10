@@ -68,12 +68,16 @@ class TypographyLayoutTest {
     }
 
     @Test
-    fun codeReviewWithItsDotIsNotShortened() {
+    fun codeReviewKeepsItsNameAxisAndHangingDotInsideTheFixedSlot() {
         val page = overview()
         val review = page.cells.first()
         assertEquals("Code Review", review.name.text.toString())
         assertEquals(View.VISIBLE, review.dotView.visibility)
-        assertEquals("ellipsis", 0, review.name.layout.getEllipsisCount(0))
+        assertSpot("name", review.name, 23f)
+        assertEquals(review.width / 2f, (review.name.left + review.name.right) / 2f, 0.5f)
+        assertEquals(6, review.name.left - review.dotView.right)
+        assertTrue(review.dotView.left >= review.labelLo && review.name.right <= review.labelHi)
+        assertTrue("long name ellipsizes within the centred span", review.name.layout.getEllipsisCount(0) > 0)
     }
 
     @Test
