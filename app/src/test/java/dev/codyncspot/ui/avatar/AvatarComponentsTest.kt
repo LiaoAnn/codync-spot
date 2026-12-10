@@ -43,7 +43,7 @@ class AvatarComponentsTest {
             assertTrue(dot.view.contentDescription.isNotBlank())
         }
         dot.bind(null)
-        assertEquals(View.GONE, dot.view.visibility)
+        assertEquals(View.INVISIBLE, dot.view.visibility)
         assertNull(dot.view.contentDescription)
     }
 
