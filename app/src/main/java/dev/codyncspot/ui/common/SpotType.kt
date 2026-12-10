@@ -89,7 +89,20 @@ object SpotType {
 
     private fun candidate(font: Font) = Candidate(font.file?.name.orEmpty(), font.ttcIndex, font.style.weight)
 
+    /** How many times the system fonts were searched (#82: once per process) and on which thread. */
+    @Volatile
+    internal var lookups = 0
+        private set
+
+    @Volatile
+    internal var lookupThread: Thread? = null
+        private set
+
+    // Searching the system fonts opens and parses every font file: slow on the Spot. Done once; SpotApp starts it
+    // on a background thread at launch ([warm]) so the main thread at most waits for the rest of it.
     private val face: Typeface by lazy {
+        lookups++
+        lookupThread = Thread.currentThread()
         val font = systemFont()
         val built =
             font?.let {
@@ -105,6 +118,11 @@ object SpotType {
 
     /** The one face for every text in the app. */
     fun typeface(): Typeface = face
+
+    /** Finds the face now; call it off the main thread at launch. */
+    fun warm() {
+        face
+    }
 
     /**
      * [text] whose single line is [role]'s line pitch tall, like a CSS line box (Android ignores line spacing on one
