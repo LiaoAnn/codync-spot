@@ -3,12 +3,14 @@ package dev.codyncspot.ui.common
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
+import android.graphics.fonts.FontStyle
 import android.graphics.fonts.SystemFonts
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.LineHeightSpan
 import android.util.TypedValue
 import android.widget.TextView
+import java.io.File
 import kotlin.math.roundToInt
 
 /**
@@ -28,6 +30,7 @@ object SpotType {
     const val WEIGHT = 400
     const val TC_TTC_INDEX = 3
     private const val FILE = "NotoSansCJK-Regular.ttc"
+    private const val SYSTEM_FONTS = "/system/fonts"
 
     // Design 2c (#68), in sp. Line pitches are the study's CSS line boxes.
     private const val COMPUTER_HEADER_SP = 18f
@@ -85,6 +88,20 @@ object SpotType {
     fun choose(candidates: List<Candidate>): Candidate? =
         candidates.firstOrNull { it.fileName == FILE && it.ttcIndex == TC_TTC_INDEX && it.weight == WEIGHT }
 
+    /**
+     * The same face straight from its file in [dir] (#82): one file opened instead of every system font parsed, which
+     * on the Spot is what the first frame would otherwise wait for. Null when the file isn't there.
+     */
+    fun directFont(dir: File = File(SYSTEM_FONTS)): Font? {
+        val file = File(dir, FILE)
+        if (!file.isFile) return null
+        return runCatching {
+            Font.Builder(
+                file,
+            ).setTtcIndex(TC_TTC_INDEX).setWeight(WEIGHT).setSlant(FontStyle.FONT_SLANT_UPRIGHT).build()
+        }.getOrNull()
+    }
+
     /** The system's Noto Sans CJK TC Regular font, or null when this system has none. */
     fun systemFont(): Font? {
         val fonts = runCatching { SystemFonts.getAvailableFonts() }.getOrNull() ?: return null
@@ -94,8 +111,21 @@ object SpotType {
 
     private fun candidate(font: Font) = Candidate(font.file?.name.orEmpty(), font.ttcIndex, font.style.weight)
 
+    /** How many times the system fonts were searched (#82: once per process) and on which thread. */
+    @Volatile
+    internal var lookups = 0
+        private set
+
+    @Volatile
+    internal var lookupThread: Thread? = null
+        private set
+
+    // Searching the system fonts opens and parses every font file: slow on the Spot. Done once; SpotApp starts it
+    // on a background thread at launch ([warm]) so the main thread at most waits for the rest of it.
     private val face: Typeface by lazy {
-        val font = systemFont()
+        lookups++
+        lookupThread = Thread.currentThread()
+        val font = directFont() ?: systemFont()
         val built =
             font?.let {
                 runCatching {
@@ -110,6 +140,11 @@ object SpotType {
 
     /** The one face for every text in the app. */
     fun typeface(): Typeface = face
+
+    /** Finds the face now; call it off the main thread at launch. */
+    fun warm() {
+        face
+    }
 
     /**
      * [text] whose single line is [role]'s line pitch tall, like a CSS line box (Android ignores line spacing on one

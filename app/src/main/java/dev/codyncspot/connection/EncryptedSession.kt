@@ -49,18 +49,28 @@ internal data class HostTarget(
  * Sends `hello` on [socket] and waits for `welcome` (remote-relay section 6.2). A `reject` is [HostRejected]; a
  * `welcome` not signed by [target]'s key is [ProtocolException.Kind.IdentityChanged].
  */
+@Suppress("LongParameterList") // The race's per-address inputs, plus the timing observer (#82).
 internal suspend fun handshake(
     socket: ChannelSocket,
     target: HostTarget,
     deviceKey: DeviceKey,
     pair: Boolean,
     welcomeMillis: Long,
+    timed: (helloMillis: Long, finishMillis: Long) -> Unit = { _, _ -> },
 ): FrameCodec {
+    val started = System.nanoTime()
     val handshake = Handshake(target.computerId, target.signKey, deviceKey)
-    socket.send(handshake.hello(pair).toString())
+    val hello = handshake.hello(pair).toString()
+    val helloNanos = System.nanoTime() - started
+    socket.send(hello)
     val reply = parseObject(deadline(welcomeMillis, "welcome") { socket.receive() })
     return when (reply.text("t")) {
-        "welcome" -> FrameCodec(handshake.finish(reply))
+        "welcome" -> {
+            val received = System.nanoTime()
+            FrameCodec(handshake.finish(reply)).also {
+                timed(helloNanos / NANOS_PER_MILLI, (System.nanoTime() - received) / NANOS_PER_MILLI)
+            }
+        }
         "reject" -> throw HostRejected(reply.text("code"), reply.text("version"))
         else -> malformed("Expected welcome")
     }
@@ -299,6 +309,8 @@ internal class EncryptedSession(
 }
 
 private val json = Json { isLenient = false }
+
+private const val NANOS_PER_MILLI = 1_000_000L
 
 /** A JSON object, else a [ProtocolException.Kind.Malformed] that never repeats the text. */
 internal fun parseObject(text: String): JsonObject =
