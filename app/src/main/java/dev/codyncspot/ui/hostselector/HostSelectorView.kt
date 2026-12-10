@@ -163,16 +163,16 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
             label(TITLE_SP).apply { setPadding(SELECT_PAD, 0, SELECT_PAD, 0) },
             rowLabel(),
         )
-        if (id != null) {
-            addView(
-                label(BODY_SP).apply {
-                    maxLines = 1
-                    minLines = 1
-                    setTextColor(context.getColor(R.color.spot_text_secondary))
-                },
-                rowLabel(),
-            )
-        }
+        // All uses the same quiet status box as computer rows, so every name has the same anchor.
+        addView(
+            label(BODY_SP).apply {
+                maxLines = 1
+                minLines = 1
+                visibility = INVISIBLE
+                setTextColor(context.getColor(R.color.spot_text_secondary))
+            },
+            rowLabel(),
+        )
     }
 
     private fun rowLabel() = android.widget.LinearLayout.LayoutParams(
