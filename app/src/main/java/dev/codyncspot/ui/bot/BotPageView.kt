@@ -3,7 +3,6 @@ package dev.codyncspot.ui.bot
 import android.content.Context
 import android.graphics.Rect
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +16,7 @@ import dev.codyncspot.ui.common.BotAvatar
 import dev.codyncspot.ui.common.BotAvatarFactory
 import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.common.BotDotIndicator
+import dev.codyncspot.ui.common.SpotType
 import dev.codyncspot.ui.common.StatusLabel
 import dev.codyncspot.ui.common.StatusLabelFactory
 import kotlin.math.min
@@ -43,13 +43,13 @@ class BotPageView(
     internal val avatar: BotAvatar = avatarFactory.create(context)
     internal val dot: BotDotIndicator = dotFactory.create(context)
     internal val statusLabel: StatusLabel = statusLabelFactory.create(context)
-    internal val nameView = text(NAME_SP, R.color.spot_text, maxLines = 2)
+    internal val nameView = text(SpotType.Role.BOT_NAME, R.color.spot_text, maxLines = 2)
 
     /** Header exported to the pager; its layout and binding stay owned by this page. */
     val fixedChrome: View get() = header
     internal val header = BotHostHeaderView(context)
     internal val hostView: TextView get() = header.name
-    internal val noteView = text(BODY_SP, R.color.spot_text, maxLines = 2)
+    internal val noteView = text(SpotType.Role.BODY, R.color.spot_text, maxLines = 2)
     internal val texts = BotPageText(context, clock)
     internal var viewport = RoundViewport.DEFAULT
         private set
@@ -270,27 +270,27 @@ class BotPageView(
     override fun shouldDelayChildPressedState(): Boolean = false
 
     private fun text(
-        sp: Float,
+        role: SpotType.Role,
         color: Int,
         maxLines: Int,
     ): TextView =
         TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
             setTextColor(context.getColor(color))
             gravity = Gravity.CENTER_HORIZONTAL
             this.maxLines = maxLines
             ellipsize = TextUtils.TruncateAt.END
+            SpotType.apply(this, role)
         }
 
     private companion object {
         /** Owner prefers restrained typography and a moderate character, including at real font scale 1.3. */
-        const val NAME_SP = 22f
         const val CHARACTER_CAP_PX = 200
-        const val BODY_SP = 20f
 
         /** Between the character and the name; between text rows; between the dot and the name. Not insets. */
         const val HEADER_TOP_PX = 30f
-        const val CHARACTER_GAP_PX = 12f
+
+        // Design 2c's 12 px, less half of how much taller the name's box is here (37 px at 25 sp) than its 32 px line.
+        const val CHARACTER_GAP_PX = 10f
         const val NOTICE_GAP_PX = 6f
         const val DOT_GAP_PX = 8
 

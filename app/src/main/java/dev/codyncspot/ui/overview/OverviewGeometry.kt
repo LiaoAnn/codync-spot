@@ -79,12 +79,21 @@ internal data class GridPlan(
  * at least [MIN_LABEL] px; if none fits (huge fonts, a very low content bottom) the [MIN_AVATAR] plan is used anyway.
  */
 internal object OverviewGeometry {
-    const val MIN_AVATAR = 100
-    const val MAX_AVATAR = 128
+    // Only reached when nothing bigger fits (large system fonts under the mixed header): the text keeps its size and
+    // the character gives way. Noto Sans CJK's taller line box (#68) needs a little more room there than Roboto did.
+    const val MIN_AVATAR = 88
+
+    // Design 2c (#68): a slightly smaller character and tighter cells. LABEL_GAP and ROW_GAP are the study's 6 and 24
+    // px less half of how much taller the name's box is on Android (34 px at 23 sp) than the CSS line box (28 px), so
+    // the ink sits where the study put it.
+    const val MAX_AVATAR = 120
+    const val LABEL_GAP = 3f
+    const val ROW_GAP = 21f
+
     const val EDGE = 2f
-    const val LABEL_GAP = 4f
-    const val ROW_GAP = 32f
-    const val COL_GAP = 40f
+
+    // 64, not 40: each name may use half the 184 px pitch less 10, so "● Code Review" (16 + 6 + 139 px) fits whole.
+    const val COL_GAP = 64f
     const val MIN_LABEL = 120f
     private const val CELL_GAP = 10f
     private const val STEP = 2

@@ -2,22 +2,22 @@ package dev.codyncspot.ui.bot
 
 import android.content.Context
 import android.text.TextUtils
-import android.util.TypedValue
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.codyncspot.R
 import dev.codyncspot.model.HostSnapshot
+import dev.codyncspot.ui.common.SpotType
 import dev.codyncspot.ui.overview.ComputerIconView
 
 /** Display-only counterpart of the overview heading: no page number, selector or touch handler. */
 internal class BotHostHeaderView(context: Context) : ViewGroup(context) {
     val icon = ComputerIconView(context)
     val name = TextView(context).apply {
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.spot_text_body))
         setTextColor(context.getColor(R.color.spot_text))
         isSingleLine = true
+        maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
-        includeFontPadding = false
+        SpotType.apply(this, SpotType.Role.HOST)
     }
 
     init {

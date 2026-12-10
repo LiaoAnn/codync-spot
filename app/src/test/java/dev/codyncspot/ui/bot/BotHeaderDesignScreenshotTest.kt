@@ -112,7 +112,7 @@ class BotHeaderDesignScreenshotTest {
             assertTrue("$label actual arrow", pixels > 20)
         }
         val scale = context.resources.configuration.fontScale
-        assertEquals(22f * scale, page.nameView.textSize, 0.5f)
+        assertEquals(25f * scale, page.nameView.textSize, 0.5f) // Design 2c (#68).
         java.io.File(file.parentFile, "bot-v2-$variant-$label.txt").writeText(
             "fontScale=$scale namePx=${page.nameView.textSize} hostPx=${page.hostView.textSize} " +
                 "characterPx=${page.characterSize} nameTop=${page.nameView.top} " +

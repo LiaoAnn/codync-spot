@@ -55,6 +55,7 @@ class HostSelectorView(context: Context) : ViewGroup(context), HostSelector {
 
     private fun label(size: Float) = TextView(context).apply {
         setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, size)
+        typeface = dev.codyncspot.ui.common.SpotType.typeface() // #68: one Regular face for Han, Latin, digits.
         setTextColor(context.getColor(R.color.spot_text))
         gravity = Gravity.START
         includeFontPadding = false
