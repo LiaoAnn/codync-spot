@@ -124,30 +124,12 @@ internal class HostHeaderView(
     fun measureRow(): Int {
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         page.measure(free, free)
-        val slot = pageSlotWidth()
-        if (slot > page.measuredWidth) page.measure(MeasureSpec.makeMeasureSpec(slot, MeasureSpec.EXACTLY), free)
         arrow.measure(free, free)
         name.measure(free, free)
         rowHeight = maxOf(name.measuredHeight, page.measuredHeight)
         icon.setSizePx(rowHeight)
         icon.measure(free, free)
         return rowHeight
-    }
-
-    /**
-     * The page number keeps the width of its widest digits ('・8/8' for '・1/8', '・88/88' for '・9/10'), so a new
-     * number never moves the name, icon or arrow (#72); the digits sit at the start of that slot.
-     */
-    private fun pageSlotWidth(): Int {
-        val text = page.text.toString()
-        if (text.isEmpty()) return 0
-        val paint = page.paint
-        val widest = ('0'..'9').maxBy { paint.measureText(it.toString()) }
-        // Every number as long as the longest one ('・9/10' and '・10/10' both reserve '・88/88').
-        val digits = Regex("\\d+")
-        val longest = digits.findAll(text).maxOfOrNull { it.value.length } ?: 0
-        val widestText = text.replace(digits, widest.toString().repeat(longest))
-        return ceil(paint.measureText(widestText)).toInt() + page.totalPaddingLeft + page.totalPaddingRight
     }
 
     override fun onMeasure(
