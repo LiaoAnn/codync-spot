@@ -87,16 +87,15 @@ class SelectorMotionTest {
         view.render(HostSelectorState(HostFilter.All, SpotFixtures.twoHosts.hosts))
         view.setOpen(true)
         view.rows[1].performClick()
-        val checked = view.rows.count {
-            (it.getChildAt(0) as android.widget.TextView).text.startsWith("✓ ")
-        }
+        val checked = view.rows.count { it.isSelected }
+        assertTrue(view.rows.none { (it.getChildAt(0) as android.widget.TextView).text.startsWith("✓ ") })
         org.junit.Assert.assertEquals(1, checked)
         view.setOpen(true)
         view.visibility = android.view.View.INVISIBLE
         view.setAnimating(false)
         org.junit.Assert.assertEquals(android.view.View.INVISIBLE, view.visibility)
         org.junit.Assert.assertEquals(
-            android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
             view.rows[0].getChildAt(0).layoutParams.width,
         )
     }

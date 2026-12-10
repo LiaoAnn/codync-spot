@@ -33,7 +33,7 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [30], qualifiers = "w480dp-h480dp-round-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MotionPreviewScreenshotTest {
-    @Test fun selectorHostAndNeedsYouActualRenderedFrames() {
+    @Test fun selectorNeedsYouFramesAndImmediateHostStates() {
         RuntimeEnvironment.setFontScale(1f)
         val activity = Robolectric.buildActivity(Activity::class.java).setup().visible()
         val components = AvatarComponents(Clock { SpotFixtures.NOW })
@@ -82,12 +82,7 @@ class MotionPreviewScreenshotTest {
         }
         menu.rows[1].performClick()
         frames(root, ReflectionHelpers.getField(menu, "fade"), "selector-selected-close")
-        bind(HostLink.Offline)
-        frames(root, page.notice.feedback.animator, "host-offline")
-        bind(HostLink.Connecting)
-        frames(root, page.notice.feedback.animator, "host-connecting")
-        bind()
-        frames(root, page.notice.feedback.animator, "host-ready")
+        captureHostStates(root, page, ::bind)
         dot = BotDot.NEEDS_YOU
         bind()
         val indicator = page.cells[0].dotView as BotDotView
@@ -96,6 +91,20 @@ class MotionPreviewScreenshotTest {
         bind()
         frames(root, indicator.feedback.animator, "needs-you-clear")
         activity.pause().stop().destroy()
+    }
+
+    private fun captureHostStates(root: View, page: OverviewPageView, bind: (HostLink) -> Unit) {
+        for ((state, name) in listOf(
+            HostLink.Offline to "host-offline",
+            HostLink.Connecting to "host-connecting",
+            HostLink.Connected to "host-ready",
+        )) {
+            bind(state)
+            val file = RoundShot.capture(root, "motion-normal-$name")
+            org.junit.Assert.assertEquals(null, page.notice.parent)
+            org.junit.Assert.assertEquals(null, page.header.findViewWithTag<View>("host-warning"))
+            checkHeader(root, file, name)
+        }
     }
 
     private fun frames(root: View, animator: ValueAnimator?, name: String) {

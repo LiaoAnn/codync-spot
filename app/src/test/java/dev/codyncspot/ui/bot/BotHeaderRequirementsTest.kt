@@ -80,13 +80,13 @@ class BotHeaderRequirementsTest {
                 assertTrue(bounds(page.header).contains(rect))
                 BotPageTestKit.assertInCircle(label, rect, page.viewport)
             }
-            if (page.noteView.visibility == View.VISIBLE) {
-                assertTrue(page.noteView.top >= page.header.bottom)
-                assertTrue(page.noteView.bottom < page.avatar.view.top)
-                assertTrue(page.noteView.lineCount > 0)
-                for (line in 0 until page.noteView.lineCount) {
-                    assertEquals("$label notice line $line", 0, page.noteView.layout.getEllipsisCount(line))
-                }
+            page.connectionNote?.let {
+                assertTrue(
+                    "$label full accessible connection text",
+                    page.contentDescription.toString().contains(
+                        it.replace('\n', '，'),
+                    ),
+                )
             }
         }
     }
@@ -114,7 +114,7 @@ class BotHeaderRequirementsTest {
         page.bind(mine.bots.first(), mine)
         measure(page)
         assertEquals(mine.host.name, page.header.name.text.toString())
-        assertEquals(View.INVISIBLE, page.noteView.visibility)
+        assertEquals(null, page.header.findViewWithTag<android.view.View>("host-warning"))
         assertFalse(page.contentDescription.toString().contains("連不上"))
         assertFalse(page.header.isClickable)
         assertFalse(page.header.isLongClickable)

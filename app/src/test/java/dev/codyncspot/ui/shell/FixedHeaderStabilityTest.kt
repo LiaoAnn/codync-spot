@@ -125,13 +125,16 @@ class FixedHeaderStabilityTest {
         check("settled")
     }
 
-    @Test fun overviewHeadingStaysStillAndOnlyThePageNumberChanges() {
+    @Test fun overviewHeadingStaysStillAndPaginationIsOnlyInTheFooter() {
         val screen = shown()
         val pager = screen.overviewPager
         assertTrue(pager.adapter!!.count >= 2)
         val chrome = chromes(pager).single()
         val name = nameOf(chrome)
-        val number = texts(chrome).first { it.text.startsWith("・") }
+        // #74 keeps this compatibility slot empty/hidden; pagination belongs to the footer.
+        val number = texts(chrome).single { it !== name && it.text.toString() != " ▾" }
+        assertEquals("", number.text.toString())
+        assertEquals(View.GONE, number.visibility)
         val place = at(name)
         val names = Changes(name)
         val numbers = Changes(number)
@@ -139,8 +142,10 @@ class FixedHeaderStabilityTest {
         assertEquals(1, pager.currentIndex)
         assertEquals("全部", name.text.toString())
         assertEquals(0, names.count)
-        assertEquals("・2/${pager.adapter!!.count}", number.text.toString())
-        assertEquals(1, numbers.count)
+        assertEquals("", number.text.toString())
+        assertEquals(View.GONE, number.visibility)
+        assertEquals(0, numbers.count)
+        assertEquals("2/${pager.adapter!!.count}", screen.indicator.label)
     }
 
     @Test fun overviewArrowAndAccessibilityPagingKeepTheSameHeading() {
