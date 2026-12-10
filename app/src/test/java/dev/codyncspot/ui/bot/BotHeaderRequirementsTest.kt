@@ -114,7 +114,7 @@ class BotHeaderRequirementsTest {
         page.bind(mine.bots.first(), mine)
         measure(page)
         assertEquals(mine.host.name, page.header.name.text.toString())
-        assertEquals(View.GONE, page.noteView.visibility)
+        assertEquals(View.INVISIBLE, page.noteView.visibility)
         assertFalse(page.contentDescription.toString().contains("連不上"))
         assertFalse(page.header.isClickable)
         assertFalse(page.header.isLongClickable)

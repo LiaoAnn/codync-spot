@@ -44,6 +44,9 @@ interface HostSelector {
 
     /** Opening traps accessibility focus; closing restores the valid overview header. */
     fun setOpen(open: Boolean)
+
+    /** Foreground gate for optional transitions; old factories remain compatible. */
+    fun setAnimating(on: Boolean) {}
 }
 
 fun interface HostSelectorFactory {

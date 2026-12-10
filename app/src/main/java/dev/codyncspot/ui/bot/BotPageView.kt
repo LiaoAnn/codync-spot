@@ -17,6 +17,7 @@ import dev.codyncspot.ui.common.BotAvatarFactory
 import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.common.BotDotIndicator
 import dev.codyncspot.ui.common.SpotType
+import dev.codyncspot.ui.common.StateNoticeView
 import dev.codyncspot.ui.common.StatusLabel
 import dev.codyncspot.ui.common.StatusLabelFactory
 import kotlin.math.min
@@ -49,14 +50,24 @@ class BotPageView(
     val fixedChrome: View get() = header
     internal val header = BotHostHeaderView(context)
     internal val hostView: TextView get() = header.name
-    internal val noteView = text(SpotType.Role.BODY, R.color.spot_text, maxLines = 2)
+    internal val noteView = StateNoticeView(context).apply {
+        exposesAccessibility = false
+        setTextColor(context.getColor(R.color.spot_text))
+        gravity = Gravity.CENTER_HORIZONTAL
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        SpotType.apply(this, SpotType.Role.BODY)
+        minimumHeight = lineHeight * maxLines
+    }
     internal val texts = BotPageText(context, clock)
     internal var viewport = RoundViewport.DEFAULT
         private set
     internal var characterSize = 0
         private set
     private val placed = HashMap<View, Rect>()
+    private var boundKey: dev.codyncspot.model.BotKey? = null
     private var active = false
+    private var rosterReady = false
     private var link: HostLink = HostLink.Connecting
 
     init {
@@ -66,7 +77,7 @@ class BotPageView(
             child.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             addView(child)
         }
-        noteView.visibility = GONE
+        noteView.visibility = INVISIBLE
     }
 
     /** Show [bot] of [host]. Always rebinds the character, so a group shows its members' latest looks. */
@@ -75,14 +86,17 @@ class BotPageView(
         host: HostSnapshot,
     ) {
         link = host.link
+        rosterReady = host.rosterReady
         avatar.bind(bot)
+        if (boundKey != bot.key) dot.resetAnimation()
+        boundKey = bot.key
+        dot.setAnimating(active && link == HostLink.Connected && host.rosterReady)
         dot.bind(bot.dot)
         statusLabel.bind(bot.status)
         nameView.text = bot.name
         val lines = texts.lines(host)
         header.bind(host)
-        noteView.text = lines.note
-        noteView.visibility = if (lines.note == null) GONE else VISIBLE
+        noteView.show(host.host.id, host.link to host.rosterReady, lines.note)
         noteView.setTextColor(
             context.getColor(if (link == HostLink.Offline) R.color.spot_text_secondary else R.color.spot_text),
         )
@@ -123,7 +137,12 @@ class BotPageView(
         requestLayout()
     }
 
-    private fun updateMotion() = avatar.setAnimating(active && link == HostLink.Connected)
+    private fun updateMotion() {
+        val live = active && link == HostLink.Connected && rosterReady
+        avatar.setAnimating(live)
+        dot.setAnimating(live)
+        noteView.setAnimating(active)
+    }
 
     override fun onMeasure(
         widthMeasureSpec: Int,
@@ -176,7 +195,7 @@ class BotPageView(
     /** Measure the name at its actual system scale, then place it just below the capped character. */
     private fun nameBelow(top: Float): Float {
         val dotView = dot.view
-        val hasDot = dotView.visibility != GONE
+        val hasDot = true
         if (hasDot) dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         val dotWidth = if (hasDot) dotView.measuredWidth + DOT_GAP_PX else 0
         var width = viewport.widthBetween(top, top)
@@ -195,7 +214,7 @@ class BotPageView(
     /** The name, with the dot before its first line; returns the row's top. */
     private fun placeName(bottom: Float): Float {
         val dotView = dot.view
-        val hasDot = dotView.visibility != GONE
+        val hasDot = true
         if (hasDot) dotView.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
         val dotWidth = if (hasDot) dotView.measuredWidth + DOT_GAP_PX else 0
         val top = fit(bottom) { width ->

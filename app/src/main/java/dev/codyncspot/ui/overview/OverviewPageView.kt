@@ -21,6 +21,7 @@ import dev.codyncspot.ui.avatar.statusText
 import dev.codyncspot.ui.common.BotAvatarFactory
 import dev.codyncspot.ui.common.BotDotFactory
 import dev.codyncspot.ui.common.SpotType
+import dev.codyncspot.ui.common.StateNoticeView
 import dev.codyncspot.ui.common.StatusLabelFactory
 import dev.codyncspot.ui.hostselector.selectorHealthText
 import kotlin.math.abs
@@ -88,16 +89,17 @@ class OverviewPageView(
             )
         }
         val problems = health.hosts.filter { it.link != HostLink.Connected || !it.rosterReady }
-        notice.text = if (problems.isEmpty()) {
+        var nextNotice = if (problems.isEmpty()) {
             if (items.isEmpty()) context.getString(R.string.selector_empty) else ""
         } else {
             context.getString(R.string.selector_attention, problems.size, selectorHealthText(context, problems.first()))
         }
         if (items.isEmpty() && problems.isNotEmpty()) {
-            notice.text = context.getString(R.string.selector_empty) + "\n" + notice.text
+            nextNotice = context.getString(R.string.selector_empty) + "\n" + nextNotice
         }
-        notice.visibility = if (notice.text.isEmpty()) GONE else VISIBLE
+        notice.show(page.scope, health.hosts.map { Triple(it.host.id, it.link, it.rosterReady) }, nextNotice)
         notice.setOnClickListener { onHostSelectorRequested(problems.firstOrNull()?.host?.id) }
+        notice.isClickable = problems.isNotEmpty()
         applyMotion()
         requestLayout()
         invalidate()
@@ -145,7 +147,7 @@ class OverviewPageView(
         role: SpotType.Role,
         color: Int,
         lines: Int,
-    ) = TextView(context).apply {
+    ) = StateNoticeView(context).apply {
         setTextColor(context.getColor(color))
         gravity = Gravity.CENTER
         maxLines = lines
@@ -184,10 +186,10 @@ class OverviewPageView(
     private fun showMessage(note: HostNote.Message) {
         resizeCells(0)
         notice.visibility = GONE
-        messageTitle.text = note.title
-        messageTitle.visibility = VISIBLE
-        messageBody.text = note.body
-        messageBody.visibility = if (note.body == null) GONE else VISIBLE
+        val host = checkNotNull(page).host
+        val status = host.link to host.rosterReady
+        messageTitle.show(host.host.id, status, note.title)
+        messageBody.show(host.host.id, status, note.body)
     }
 
     private fun showBots(
@@ -196,8 +198,7 @@ class OverviewPageView(
     ) {
         messageTitle.visibility = GONE
         messageBody.visibility = GONE
-        notice.text = note.line
-        notice.visibility = if (note.line == null) GONE else VISIBLE
+        notice.show(page.host.host.id, page.host.link to page.host.rosterReady, note.line)
         notice.setTextColor(
             context.getColor(if (note.warning) R.color.spot_status_failed else R.color.spot_text_secondary),
         )
@@ -214,6 +215,9 @@ class OverviewPageView(
     ) {
         cell.stale = note.stale && mixedPage != null
         cell.avatar.bind(bot)
+        if (cell.boundKey != bot.key) cell.dot.resetAnimation()
+        cell.boundKey = bot.key
+        cell.dot.setAnimating(active && page.host.link == HostLink.Connected && page.host.rosterReady)
         cell.dot.bind(bot.dot)
         cell.name.text = bot.name
         cell.name.setTextColor(context.getColor(if (note.stale) R.color.spot_text_secondary else R.color.spot_text))
@@ -253,18 +257,24 @@ class OverviewPageView(
     }
 
     private fun applyMotion() {
+        notice.setAnimating(active)
+        messageTitle.setAnimating(active)
+        messageBody.setAnimating(active)
         val mixed = mixedPage
         if (mixed != null) {
             cells.forEachIndexed { i, cell ->
-                cell.avatar.setAnimating(
-                    active && mixed.slots.filterNotNull()[i].isFresh,
-                )
+                val live = active && mixed.slots.filterNotNull()[i].isFresh
+                cell.avatar.setAnimating(live)
+                cell.dot.setAnimating(live)
             }
             return
         }
         val host = page?.host
         val live = active && host != null && host.link == HostLink.Connected && host.rosterReady
-        cells.forEach { it.avatar.setAnimating(live) }
+        cells.forEach {
+            it.avatar.setAnimating(live)
+            it.dot.setAnimating(live)
+        }
     }
 
     /**
@@ -318,7 +328,8 @@ class OverviewPageView(
         header.forceLayout()
         header.measure(exactly(width), exactly(max(MIN_TOUCH, (headerBottom + HEADER_PAD).toInt())))
         noticeTop = headerBottom + HEADER_PAD
-        notice.minimumHeight = if (mixedPage != null) MIN_TOUCH else 0
+        notice.maxLines = if (mixedPage == null && cells.isNotEmpty()) 1 else NOTICE_LINES
+        notice.minimumHeight = if (mixedPage != null) MIN_TOUCH else notice.lineHeight
         var top = noticeTop
         if (notice.visibility != GONE) {
             measureCentred(notice, top, v)
@@ -330,7 +341,12 @@ class OverviewPageView(
             contentTop = headerBottom + MIN_TOUCH + HEADER_PAD
             notice.minimumHeight = MIN_TOUCH
         } else {
-            notice.minimumHeight = 0
+            // The existing gap is a single status line; retain it even when the notice clears.
+            // Do not add a second band above the cached grid, especially at system font scale 1.3.
+            if (cells.isNotEmpty()) {
+                val baseline = noticeTop + HEADER_PAD + NORMAL_HEADER_EXTRA + LARGE_FONT_HEADER_EXTRA * fontGrowth
+                contentTop = max(baseline, noticeTop + notice.lineHeight + HEADER_PAD)
+            }
         }
         if (cells.isEmpty()) {
             plan = null

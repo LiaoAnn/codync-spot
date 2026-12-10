@@ -315,6 +315,7 @@ class SpotScreenView internal constructor(
     /** Whether the app is in the foreground (#18 calls it from the activity); nothing runs or moves while it isn't. */
     fun setForeground(foreground: Boolean) {
         this.foreground = foreground
+        selector.setAnimating(foreground)
         if (!foreground) hideSelector()
         updateGate()
     }
