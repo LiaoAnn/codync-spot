@@ -22,19 +22,16 @@ internal class PagerArrows {
         val width = pager.width
         val height = pager.height
         val index = pager.currentIndex
-        val scroll = pager.scrollX
+        val scroll = pager.pageScroll
         if (count <= 1 || width <= 0) return
         val offset = abs(scroll.toLong() - index.toLong() * width) % width
         val distance = min(offset, width - offset)
         paint.alpha = (ALPHA * (1f - distance / (width / 2f))).toInt()
         if (paint.alpha == 0) return
-        val save = canvas.save()
-        // Android child drawing and display lists translate by -scrollX before dispatchDraw.
-        // Counter only the page scroll; the shell's burn-in translation still applies to the whole pager.
-        canvas.translate(scroll.toFloat(), 0f)
+        // The pager itself never scrolls (its pages are offset instead): the arrows sit at fixed places. The shell's
+        // burn-in translation still applies to the whole pager.
         if (index > 0) chevron(canvas, EDGE_PX + STROKE_PX / 2, height / 2f, 1f)
         if (index < count - 1) chevron(canvas, width - EDGE_PX - STROKE_PX / 2, height / 2f, -1f)
-        canvas.restoreToCount(save)
     }
 
     private fun chevron(canvas: Canvas, tipX: Float, cy: Float, direction: Float) {
