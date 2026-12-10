@@ -71,7 +71,10 @@ class CompactHostHealthTest {
         assertEquals(16, page.cells.first().top - page.headerName.bottom)
         assertEquals(118, page.cells.first().avatarView.width)
         val review = page.cells.single { it.name.text.toString() == "Code Review" }
-        assertEquals(0, review.name.layout.getEllipsisCount(0))
+        // Owner now centres the name itself with a hanging dot; long names may ellipsize within the fixed slot.
+        assertEquals(review.width / 2f, (review.name.left + review.name.right) / 2f, 0.5f)
+        assertTrue(review.dotView.left >= review.labelLo && review.name.right <= review.labelHi)
+        assertTrue(review.name.layout.getEllipsisCount(0) > 0)
     }
 
     @Test fun accessibleProblemDetailsUseTheSelectedHostsWithoutWarnings() {
@@ -320,7 +323,7 @@ class CompactHostHealthTest {
         }
     }
 
-    @Test fun anOpenMenuDoesNotMoveItsTitleWhenSingleLineDetailAppearsOrClears() {
+    @Test fun anOpenMenuKeepsRowsFixedAndCentersTheVisibleBlockWhenDetailChanges() {
         for (scale in listOf(1f, 1.3f)) {
             RuntimeEnvironment.setFontScale(scale)
             val menu = HostSelectorView(context)
@@ -333,8 +336,7 @@ class CompactHostHealthTest {
             render(HostLink.Connected)
             val row = menu.rows.last()
             val title = row.getChildAt(0)
-            val detail = row.getChildAt(1)
-            val expected = listOf(row.top, row.height, title.top, detail.top, detail.height)
+            val expected = listOf(row.top, row.height, title.left, title.width)
             for (link in listOf(
                 HostLink.Offline,
                 HostLink.NeedsPairing(PairingLoss.IDENTITY_CHANGED),
@@ -342,17 +344,14 @@ class CompactHostHealthTest {
             )) {
                 render(link)
                 assertTrue(row === menu.rows.last())
-                assertEquals(
-                    "font $scale $link",
-                    expected,
-                    listOf(
-                        row.top,
-                        row.height,
-                        title.top,
-                        detail.top,
-                        detail.height,
-                    ),
-                )
+                assertEquals(expected, listOf(row.top, row.height, title.left, title.width))
+                val visible = (0 until row.childCount).map {
+                    row.getChildAt(
+                        it,
+                    )
+                }.filter { it.visibility == View.VISIBLE }
+                val center = (visible.minOf { it.top } + visible.maxOf { it.bottom }) / 2f
+                assertEquals(row.height / 2f, center, 0.5f)
             }
         }
     }

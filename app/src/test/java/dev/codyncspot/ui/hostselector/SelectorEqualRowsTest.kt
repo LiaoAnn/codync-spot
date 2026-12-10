@@ -41,7 +41,7 @@ class SelectorEqualRowsTest {
         }
     }
 
-    @Test fun allAndComputersHaveEqualNameAnchorsAndWhitespaceInsideEqualRows() {
+    @Test fun allRowsHaveEqualBoundsAndCenterTheirVisibleContent() {
         for (scale in listOf(1f, 1.3f)) {
             RuntimeEnvironment.setFontScale(scale)
             for (link in listOf(HostLink.Connected, HostLink.Offline, HostLink.NeedsPairing(PairingLoss.REVOKED))) {
@@ -60,8 +60,14 @@ class SelectorEqualRowsTest {
         val measurements = visible.map { row ->
             val title = row.getChildAt(0) as TextView
             listOf(
-                row.width, row.height, row.paddingTop, row.paddingBottom, row.paddingLeft, row.paddingRight,
-                title.left, title.width, title.top, title.top + title.baseline, row.height - title.bottom,
+                row.width,
+                row.height,
+                row.paddingTop,
+                row.paddingBottom,
+                row.paddingLeft,
+                row.paddingRight,
+                title.left,
+                title.width,
             )
         }
         assertTrue(visible.size >= 2)
@@ -70,7 +76,10 @@ class SelectorEqualRowsTest {
             assertEquals(if (scale == 1f) 88 else 112, row.height)
             assertEquals(2, row.childCount)
             val detail = row.getChildAt(1) as TextView
-            assertEquals(View.INVISIBLE, menu.rows.first().getChildAt(1).visibility)
+            assertEquals(View.GONE, menu.rows.first().getChildAt(1).visibility)
+            val visible = (0 until row.childCount).map { row.getChildAt(it) }.filter { it.visibility == View.VISIBLE }
+            val center = (visible.minOf { it.top } + visible.maxOf { it.bottom }) / 2f
+            assertEquals(row.height / 2f, center, 0.5f)
             assertTrue(detail.bottom <= row.height - row.paddingBottom)
         }
     }
