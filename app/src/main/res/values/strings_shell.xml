@@ -15,7 +15,7 @@
     <string name="shell_forget">忘記</string>
 
     <string name="shell_unpaired_title">還沒有配對電腦</string>
-    <string name="shell_unpaired_message">在電腦上執行 codync-host pair，用 adb 把連結送進 Spot，再到電腦上核准。</string>
+    <string name="shell_unpaired_message">在電腦上執行 codync-host\u00A0pair，用 adb 把連結送進 Spot，再到電腦上核准。</string>
 
     <string name="shell_waiting_title">等待配對連結</string>
     <string name="shell_waiting_message">用開發機把電腦給的連結送進 Spot。</string>
@@ -34,7 +34,7 @@
     <string name="shell_failed_rate_limited_title">嘗試太多次了</string>
     <string name="shell_failed_rate_limited_message">請等幾分鐘再試。</string>
     <string name="shell_failed_closed_title">電腦沒有開放配對</string>
-    <string name="shell_failed_closed_message">請在電腦上重新執行 codync-host pair。</string>
+    <string name="shell_failed_closed_message">請在電腦上重新執行 codync-host\u00A0pair。</string>
     <string name="shell_failed_unreachable_title">無法連線到電腦</string>
     <string name="shell_failed_unreachable_message">請確認在同一網路，或 Tailscale 已開啟。</string>
     <string name="shell_failed_bad_link_title">配對連結無效</string>

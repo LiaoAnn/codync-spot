@@ -15,6 +15,7 @@ import dev.codyncspot.protocol.Crypto
 import dev.codyncspot.protocol.Ids
 import dev.codyncspot.protocol.PairingLink
 import dev.codyncspot.spot.SpotRepositoryImpl
+import dev.codyncspot.ui.shell.WordKeeper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -101,7 +102,7 @@ class PairingEntryTest {
             enter(link)
             app.pairingInbox.flush()
             assertEquals(PairingState.Failed(PairFailure.BAD_LINK), repository.state.value.pairing)
-            assertTrue(main.get().screen.overlay.title.text.contains("無效"))
+            assertTrue(WordKeeper.plain(main.get().screen.overlay.title.text).contains("無效"))
         }
         main.pause().stop().destroy()
     }

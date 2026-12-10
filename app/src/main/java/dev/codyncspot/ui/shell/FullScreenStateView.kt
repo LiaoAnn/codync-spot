@@ -6,6 +6,7 @@ package dev.codyncspot.ui.shell
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
@@ -46,6 +47,7 @@ internal sealed interface ShellScreen {
  * The shell's full screens: not paired yet, each pairing step and failure, and the forget confirmation. A character
  * (moving while something is going on), a short title, the big check code, one line of help and big buttons (64 dp and
  * up), all in a [RoundColumnLayout] that follows the circle. It eats every touch so nothing reaches the pages beneath.
+ * Titles and help keep words whole and balance their lines ([WordKeeper], [BalancedTextView], #83).
  * No link input and no "add a computer" button: pairing starts on the computer (plan A, #18).
  */
 @Suppress("TooManyFunctions") // One small builder or binder per part of the screen.
@@ -99,7 +101,7 @@ internal class FullScreenStateView(
             is ShellScreen.Pairing -> pairing(screen.state)
             is ShellScreen.Forget -> forget(screen.host)
         }
-        accessibilityPaneTitle = if (screen == null) null else title.text
+        accessibilityPaneTitle = if (screen == null) null else WordKeeper.plain(title.text)
     }
 
     /** The backdrop swallows every touch (nothing reaches the pages beneath) without being a button itself. */
@@ -161,7 +163,7 @@ internal class FullScreenStateView(
         }
         val full = hostNameOf(state)
         if (full != null && full != shortName(full)) {
-            title.contentDescription = title.text.toString().replace(shortName(full), full)
+            title.contentDescription = WordKeeper.plain(title.text).replace(shortName(full), full)
         }
     }
 
@@ -191,12 +193,12 @@ internal class FullScreenStateView(
         codeText: String?,
         messageText: String?,
     ) {
-        title.text = titleText
+        title.text = WordKeeper.keep(titleText)
         title.contentDescription = null
         code.text = codeText?.let { SpotType.lineBoxed(it, code, SpotType.Role.CODE) }
         code.contentDescription = null
         code.visibility = if (codeText == null) GONE else VISIBLE
-        message.text = messageText
+        message.text = messageText?.let(WordKeeper::keep)
         message.visibility = if (messageText == null) GONE else VISIBLE
     }
 
@@ -224,12 +226,14 @@ internal class FullScreenStateView(
         role: SpotType.Role,
         color: Int,
         maxLines: Int,
-    ) = TextView(context).apply {
+    ) = BalancedTextView(context).apply {
         setTextColor(context.getColor(color))
         gravity = Gravity.CENTER
         textAlignment = TEXT_ALIGNMENT_CENTER
         this.maxLines = maxLines
         ellipsize = TextUtils.TruncateAt.END
+        // Never "Tail-scale": Latin words break only at spaces; Chinese only between the words WordKeeper keeps.
+        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         SpotType.apply(this, role)
     }
 
