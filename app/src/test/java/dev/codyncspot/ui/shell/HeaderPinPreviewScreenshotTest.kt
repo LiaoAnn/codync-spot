@@ -1,10 +1,13 @@
 package dev.codyncspot.ui.shell
 
 import android.animation.ValueAnimator
+import android.graphics.BitmapFactory
 import dev.codyncspot.RoundShot
 import dev.codyncspot.SpotPresentation
 import dev.codyncspot.data.Clock
 import dev.codyncspot.fake.SpotFixtures
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,15 +30,32 @@ class HeaderPinPreviewScreenshotTest {
         return presentation.screen
     }
 
+    /** Read the actual fixed-header pixels, not just its layout bounds, from every fresh canvas. */
+    private fun capture(screen: SpotScreenView, name: String): IntArray {
+        val file = RoundShot.capture(screen, name)
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath)
+        val pixels = IntArray(280 * 40)
+        bitmap.getPixels(pixels, 0, 280, 100, 25, 280, 40)
+        bitmap.recycle()
+        assertTrue("$name: header must contain visible ink", pixels.count { (it and 0x00ffffff) > 0x606060 } > 100)
+        return pixels
+    }
+
     private fun frames(screen: SpotScreenView, pager: SwipePager, name: String) {
-        RoundShot.capture(screen, "headerpin-normal-$name-0")
+        val headerPixels = capture(screen, "headerpin-normal-$name-0")
         val touch = Touch(screen)
         touch.down(400f, 240f)
         var shot = 1
         for (i in 1..9) {
             touch.move(400f - 30f * i, 240f, afterMs = 0)
             idle(16)
-            if (i % 3 == 0) RoundShot.capture(screen, "headerpin-normal-$name-${shot++}")
+            if (i % 3 == 0) {
+                assertArrayEquals(
+                    "header pixels at move $i",
+                    headerPixels,
+                    capture(screen, "headerpin-normal-$name-${shot++}"),
+                )
+            }
         }
         touch.up(130f, 240f, afterMs = 0)
         val settle = SwipePager::class.java.getDeclaredField("settle").let {
@@ -45,7 +65,11 @@ class HeaderPinPreviewScreenshotTest {
         if (settle != null) {
             for (step in 1..3) {
                 settle.currentPlayTime = settle.duration * step / 3
-                RoundShot.capture(screen, "headerpin-normal-$name-${shot++}")
+                assertArrayEquals(
+                    "header pixels at settle $step",
+                    headerPixels,
+                    capture(screen, "headerpin-normal-$name-${shot++}"),
+                )
             }
             settle.end()
         }
