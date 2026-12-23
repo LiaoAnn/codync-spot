@@ -6,8 +6,9 @@ package dev.codyncspot.model
  *
  * @property key its host and `id`.
  * @property name `name`.
- * @property status from `outside.status`, else `status` ([BotStatus.fromWire]).
- * @property dot from `dot`, else `unread` and `waiting` ([BotDot.resolve]); null for none.
+ * @property status from `outside.status`, else `status` ([BotStatus.fromWire]); NEEDS_YOU while a card of the bot waits
+ *   in a conversation between two bots (#100).
+ * @property dot from `dot`, else `unread` and `waiting` ([BotDot.resolve]); null for none. NEEDS_YOU as for [status].
  * @property shape `avatarShape` ([AvatarShape.fromWire]).
  * @property color `avatarColor` ([AvatarColor.fromWire]).
  * @property isGroup `kind == "group"`. Never a conversation between two bots: the roster leaves those out (#98).
