@@ -11,6 +11,7 @@ import dev.codyncspot.model.BotSummary
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.SpotState
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -77,7 +78,7 @@ class RosterImpl(
         try {
             val bot = event["bot"] as? JsonObject ?: error("Missing bot")
             val id = requireNotNull(bot.text("id")).also { require(it.isNotBlank()) }
-            if (bot.flag("deleted") || bot.flag("hidden") || bot.text("kind") == "plain") {
+            if (bot.flag("deleted") || bot.flag("hidden") || !bot.isBotOrGroup()) {
                 bots.remove(id)
                 return
             }
@@ -111,6 +112,19 @@ class RosterImpl(
         }
     }
 }
+
+/**
+ * The screens list bots and the user's groups, nothing else (#98). A conversation between two bots is a group with a
+ * `conversation` object, which no other row has (codync-host 2.61.0 and later; the official apps leave it out of their
+ * lists by the same field). A `kind` this app doesn't know is left out too.
+ */
+private fun JsonObject.isBotOrGroup(): Boolean {
+    val conversation = this["conversation"]
+    return (conversation == null || conversation is JsonNull) && text("kind") in LISTED_KINDS
+}
+
+/** Null: a host that sends no `kind` means a bot. */
+private val LISTED_KINDS = setOf(null, "agent", "group")
 
 private fun JsonObject.text(key: String): String? =
     (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content

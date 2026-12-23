@@ -16,16 +16,22 @@ import dev.codyncspot.fake.FakePairer
 import dev.codyncspot.fake.FakePairingInbox
 import dev.codyncspot.fake.InMemoryCredentialStore
 import dev.codyncspot.fake.SpotFixtures
+import dev.codyncspot.model.BotStatus
 import dev.codyncspot.model.HostId
 import dev.codyncspot.model.HostLink
 import dev.codyncspot.model.HostRef
 import dev.codyncspot.model.PairFailure
 import dev.codyncspot.spot.SpotRepositoryImpl
+import dev.codyncspot.storage.AndroidRosterCache
+import dev.codyncspot.storage.RosterCacheJson
 import dev.codyncspot.ui.avatar.BotAvatarView
 import kotlinx.coroutines.Dispatchers
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +39,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.time.Duration
 
 /**
@@ -44,6 +51,9 @@ import java.time.Duration
 @Config(sdk = [30], application = IntegrationTestApp::class, qualifiers = "w480dp-h480dp-round-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartupScreenshotTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
     private val app = RuntimeEnvironment.getApplication() as IntegrationTestApp
     private val hosts = listOf(SpotFixtures.mine, SpotFixtures.work)
     private val saved = mapOf(
@@ -150,6 +160,20 @@ class StartupScreenshotTest {
         val avatars = leaves(screen).filterIsInstance<BotAvatarView>()
         assertTrue(avatars.isNotEmpty() && avatars.all { it.alpha < 1f })
         assertTrue(app.repository.state.value.hosts.all { it.link == HostLink.Offline && it.lastSeenMillis != null })
+    }
+
+    /** #98: an older app saved a conversation between two bots like a group; it must not flash at the next launch. */
+    @Test
+    fun aConversationSavedByAnOlderAppIsNotOnTheFirstFrame() {
+        val ref = SpotFixtures.mine
+        val conversation =
+            SpotFixtures.bot(ref, "talk", "助理 ⇄ 研究員", BotStatus.WORKING, members = listOf("m-lead", "m-research"))
+        val old = mapOf(ref.id to CachedRoster(SpotFixtures.mineBots.take(3) + conversation, SpotFixtures.NOW))
+        val json = JSONObject(RosterCacheJson.encode(old).toString(Charsets.UTF_8)).put("version", 1)
+        File(temporary.root, "rosters.json").writeText(json.toString())
+        launch(AndroidRosterCache(temporary.root), "startup-5-saved-by-older-app")
+        val shown = app.repository.state.value.hosts.flatMap { it.bots }.map { it.key.botId }
+        assertEquals(SpotFixtures.mineBots.take(3).map { it.key.botId }, shown)
     }
 
     private companion object {

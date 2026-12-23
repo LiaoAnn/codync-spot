@@ -20,7 +20,7 @@ sealed interface RosterResult {
     /** The catch-up isn't finished yet. */
     data object Loading : RosterResult
 
-    /** The visible bots (not hidden, plain or deleted). */
+    /** The visible bots and groups (not hidden or deleted, no conversation between two bots, no unknown kind). */
     data class Ready(
         val bots: List<BotSummary>,
     ) : RosterResult

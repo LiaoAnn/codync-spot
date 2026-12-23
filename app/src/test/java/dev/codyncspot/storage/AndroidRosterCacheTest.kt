@@ -74,7 +74,7 @@ class AndroidRosterCacheTest {
     fun missingCorruptOrUnknownDataIsNoneAndIsDeleted() {
         assertEquals(emptyMap<HostId, CachedRoster>(), AndroidRosterCache(temporary.root).load())
         val file = File(temporary.root, "rosters.json")
-        for (bad in listOf("{", "[]", """{"version":2,"hosts":[]}""", """{"version":1,"hosts":[{"computerId":1}]}""")) {
+        for (bad in listOf("{", "[]", """{"version":3,"hosts":[]}""", """{"version":2,"hosts":[{"computerId":1}]}""")) {
             file.writeText(bad)
             assertEquals(emptyMap<HostId, CachedRoster>(), AndroidRosterCache(temporary.root).load())
             assertFalse("unreadable data is removed", file.exists())
@@ -89,4 +89,24 @@ class AndroidRosterCacheTest {
         cache.save(emptyMap())
         assertFalse(File(temporary.root, "rosters.json").exists())
     }
+
+    /**
+     * Version 1 (up to spot-v1130) saved conversations between two bots as groups, with nothing to tell them from the
+     * user's groups. Its groups wait for the live roster; its bots show at once.
+     */
+    @Test
+    fun anOlderVersionsGroupsAreLeftOutAndItsBotsKept() {
+        val file = File(temporary.root, "rosters.json")
+        file.writeText(asVersion1(rosters))
+        val loaded = AndroidRosterCache(temporary.root).load()
+        assertEquals(rosters.keys, loaded.keys)
+        assertEquals(rosters.getValue(mine.id).bots.take(1), loaded.getValue(mine.id).bots)
+        assertEquals(SpotFixtures.NOW, loaded.getValue(mine.id).lastSeenMillis)
+        // Saved again, the groups of a live roster come back at the next launch.
+        AndroidRosterCache(temporary.root).save(rosters)
+        assertEquals(rosters, AndroidRosterCache(temporary.root).load())
+    }
+
+    private fun asVersion1(rosters: Map<HostId, CachedRoster>) =
+        JSONObject(RosterCacheJson.encode(rosters).toString(Charsets.UTF_8)).put("version", 1).toString()
 }
