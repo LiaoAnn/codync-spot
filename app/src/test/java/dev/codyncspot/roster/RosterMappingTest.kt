@@ -130,4 +130,61 @@ class RosterMappingTest {
         assertEquals(1, errors)
         assertEquals(10L, r.rev)
     }
+
+    /** Shapes as codync-host v2.64.3 sends them (`host/src/hub/sync.rs` `bot_json`); see skill codync-protocol. */
+    @Test
+    fun conversationsBetweenBotsAreNotListedButGroupsAre() {
+        val r = roster()
+        r.event(row("a", "Ann"))
+        r.event(row("b", "Ben"))
+        r.event(row("two", "Pair", """"kind":"group","members":["a","b"]"""))
+        r.event(row("null", "Crew", """"kind":"group","members":["a","b"],"conversation":null"""))
+        r.event(row("local", "Ann ⇄ Ben", """"kind":"group","members":["a","b"],"conversation":{}"""))
+        val listed = r.event(
+            row(
+                "away",
+                "Ann ⇄ Cat",
+                """"kind":"group","members":["a"],"conversation":{"peer":{"id":"c@far","name":"Cat"}}""",
+            ),
+        ).ids()
+        assertEquals("the user's own group of the same two bots stays", setOf("a", "b", "two", "null"), listed)
+    }
+
+    @Test
+    fun aNameThatLooksLikeAConversationIsStillListed() {
+        val listed = roster().event(row("g", "Ann ⇄ Ben", """"kind":"group","members":["a","b"]""")).ids()
+        assertEquals(setOf("g"), listed)
+    }
+
+    @Test
+    fun aRowThatBecomesAConversationLeavesTheList() {
+        val r = roster()
+        assertEquals(setOf("g"), r.event(row("g", "G", """"kind":"group","members":["a","b"]""")).ids())
+        val gone = r.event(row("g", "G", """"kind":"group","members":["a","b"],"conversation":{}"""))
+        assertEquals(emptySet<String>(), gone.ids())
+    }
+
+    @Test
+    fun onlyKnownKindsAreListed() {
+        val r = roster()
+        r.event(row("agent", "A", """"kind":"agent""""))
+        r.event(row("none", "B"))
+        r.event(row("group", "C", """"kind":"group","members":[]"""))
+        assertEquals(setOf("agent", "none", "group"), r.event(row("new", "D", """"kind":"future"""")).ids())
+    }
+
+    @Test
+    fun aConversationStillCountsForTheCatchUpAndRevision() {
+        val r = RosterImpl(HostId("fixture"))
+        r.event("""{"type":"hello","rev":9,"catchUp":2}""")
+        assertEquals(RosterResult.Loading, r.event(row("a", "Ann")))
+        val ready = r.event(row("c", "Ann ⇄ Ben", """"kind":"group","members":["a","b"],"conversation":{}"""))
+        assertEquals(setOf("a"), ready.ids())
+        assertEquals(9L, r.rev)
+    }
+
+    private fun row(id: String, name: String, more: String = "") =
+        """{"type":"bot","rev":1,"bot":{"id":"$id","name":"$name"${if (more.isEmpty()) "" else ",$more"}}}"""
+
+    private fun RosterResult.ids() = (this as RosterResult.Ready).bots.map { it.key.botId }.toSet()
 }

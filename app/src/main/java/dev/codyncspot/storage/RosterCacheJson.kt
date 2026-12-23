@@ -16,11 +16,15 @@ import org.json.JSONObject
  * was last heard from; per bot its id, name, status, dot, shape, colour, group members, lead, pinned and position.
  * Nothing else of the host or the pairing (no key, link, address or token) has a place here.
  *
+ * Version 1 (before #98) also holds conversations between two bots, saved like any group. Nothing in it tells them from
+ * the user's groups, so its groups are left out and come with the live roster; its bots are kept.
+ *
  * Read on the main thread before the first frame, so it uses the platform's org.json (already loaded in every app
  * process) rather than a library whose classes would first have to load on the Spot's slow CPU.
  */
 internal object RosterCacheJson {
-    private const val VERSION = 1
+    private const val VERSION = 2
+    private const val VERSION_WITH_CONVERSATIONS = 1
 
     fun encode(rosters: Map<HostId, CachedRoster>): ByteArray {
         val hosts = JSONArray()
@@ -56,7 +60,8 @@ internal object RosterCacheJson {
     fun decode(bytes: ByteArray): Map<HostId, CachedRoster>? =
         try {
             val root = JSONObject(bytes.toString(Charsets.UTF_8))
-            require(root.get("version") == VERSION)
+            val version = root.get("version")
+            require(version == VERSION || version == VERSION_WITH_CONVERSATIONS)
             val hosts = root.getJSONArray("hosts")
             (0 until hosts.length()).associate { index ->
                 val host = hosts.getJSONObject(index)
@@ -64,7 +69,8 @@ internal object RosterCacheJson {
                 val seen = host.get("lastSeenMillis")
                 val lastSeen = if (seen == JSONObject.NULL) null else (seen as Number).toLong()
                 val bots = host.getJSONArray("bots")
-                id to CachedRoster((0 until bots.length()).map { bot(id, bots.getJSONObject(it)) }, lastSeen)
+                val saved = (0 until bots.length()).map { bot(id, bots.getJSONObject(it)) }
+                id to CachedRoster(saved.filter { version == VERSION || !it.isGroup }, lastSeen)
             }
         } catch (_: Exception) {
             null

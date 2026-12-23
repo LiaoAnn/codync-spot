@@ -14,6 +14,19 @@ description: Use when implementing or debugging Codync pairing, X-Wing handshake
   Read it; don't copy big chunks without keeping the Apache-2.0 notice.
 - Host behaviour: `host/src/` in the same repo.
 
+## What the bot list shows
+`RosterImpl` is the only place that decides which rows of the host's `bot` events reach the screens and the saved
+roster: bots (`kind: "agent"`, or no `kind`) and the user's groups (`kind: "group"`), not `hidden` or `deleted`.
+- **A conversation between two bots** is a `kind: "group"` row with a `conversation` object (`{}` or
+  `{peer: {id, name}}`), which no other row has. It is not `hidden`. It is left out (#98). Codync-host 2.61.0 and later
+  send it (`docs/reference/compatibility.md`; first public tag v2.63.0), so the v2.58.3 test host never does: test it
+  with raw events. Source, at tag v2.64.3: `docs/features/groups-and-replies.md` "Two bots' conversations",
+  `host/src/store/model.rs` `BotConfig::conversation`. Never judge by the name ("A ⇄ B") or the number of members.
+- **An unknown `kind`** is left out: the owner wants bots and groups only. Add a new kind to the list on purpose.
+- A permission card raised inside a conversation marks only the conversation's row (`waiting`, `dot`, `status`), not
+  the bot's own, so the Spot doesn't show it. The official apps hide the row too but still count its card. The bot's
+  `groupChats[]` (`{group, status}`) names the chat that waits, should the owner want it shown on the bot.
+
 ## Read-only
 The app shows the bot list and bot status only. Implement just what that needs (pairing, handshake,
 frames, `hello`, the `events` subscription and read calls). No write calls: no sending messages,
