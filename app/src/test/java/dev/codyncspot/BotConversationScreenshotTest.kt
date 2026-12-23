@@ -3,6 +3,7 @@ package dev.codyncspot
 import dev.codyncspot.data.Clock
 import dev.codyncspot.data.RosterResult
 import dev.codyncspot.fake.SpotFixtures
+import dev.codyncspot.model.BotStatus
 import dev.codyncspot.model.BotSummary
 import dev.codyncspot.model.HostRef
 import dev.codyncspot.model.PairingState
@@ -62,7 +63,7 @@ class BotConversationScreenshotTest {
         }.last().let { (it as RosterResult.Ready).bots }
     }
 
-    private fun shown(): SpotScreenView {
+    private fun shown(mine: List<BotSummary> = this.mine): SpotScreenView {
         val presentation = SpotPresentation(RuntimeEnvironment.getApplication(), Clock { SpotFixtures.NOW })
         val hosts = listOf(SpotFixtures.host(SpotFixtures.mine, mine), SpotFixtures.host(SpotFixtures.work, work))
         presentation.bind(SpotState(hosts, PairingState.Idle))
@@ -118,6 +119,29 @@ class BotConversationScreenshotTest {
         RoundShot.capture(screen, "conversations-second-bot-page")
         assertEquals(ShellRoute.Bot(second), screen.route)
         assertEquals(listOf("research", "code", "lead", "review", "weekly", "ci", "deploy"), route)
+    }
+
+    /** #100: 審稿員 waits for an approval in its conversation with a bot elsewhere. */
+    @Test
+    fun aCardInAConversationShowsOnItsBotOnBothPages() {
+        val waiting = roster(
+            SpotFixtures.mine,
+            """"id":"lead","name":"助理","kind":"agent","lead":true,"position":0""",
+            """"id":"review","name":"審稿員","kind":"agent","position":1,"avatarShape":"squircle",
+                "avatarColor":"violet","groupChats":[{"group":"talk","status":"needsYou"}]""",
+            """"id":"weekly","name":"週會小組","kind":"group","members":["lead","review"],"position":2""",
+            """"id":"talk","name":"審稿員 ⇄ Code Review","kind":"group","members":["review"],"waiting":1,
+                "dot":"needsYou","conversation":{"peer":{"id":"code@work","name":"Code Review"}},"position":3""",
+        )
+        val screen = shown(waiting)
+        RoundShot.capture(screen, "conversation-card-overview")
+        val first = screen.selection.projection.bots.first()
+        assertEquals("needs you comes first", "review", first.key.botId)
+        assertEquals(BotStatus.NEEDS_YOU, first.bot.status)
+        screen.openBot(first.key)
+        idle(ROUTE_TRANSITION_SETTLE_MS)
+        RoundShot.capture(screen, "conversation-card-bot-page")
+        assertEquals(ShellRoute.Bot(first.key), screen.route)
     }
 
     private companion object {

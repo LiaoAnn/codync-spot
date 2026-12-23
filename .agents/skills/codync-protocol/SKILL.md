@@ -23,9 +23,14 @@ roster: bots (`kind: "agent"`, or no `kind`) and the user's groups (`kind: "grou
   with raw events. Source, at tag v2.64.3: `docs/features/groups-and-replies.md` "Two bots' conversations",
   `host/src/store/model.rs` `BotConfig::conversation`. Never judge by the name ("A ⇄ B") or the number of members.
 - **An unknown `kind`** is left out: the owner wants bots and groups only. Add a new kind to the list on purpose.
-- A permission card raised inside a conversation marks only the conversation's row (`waiting`, `dot`, `status`), not
-  the bot's own, so the Spot doesn't show it. The official apps hide the row too but still count its card. The bot's
-  `groupChats[]` (`{group, status}`) names the chat that waits, should the owner want it shown on the bot.
+- **A card that waits on the user inside a conversation** marks only the conversation's row (`waiting`, `dot`), not the
+  bot's own. `ConversationCards` shows it on the bot that raised it (#100). While the row counts waiting cards, the
+  bot is the one a waiting card (`entry`) names (`connectionRequest.botId`, else `data.author`); if the row counts more
+  cards than are known, the one whose `groupChats[]` (`{group, status}`) says `needsYou` for that conversation. Don't use
+  `groupChats` alone: a login, password or connector request ends the bot's turn, so `groupChats` drops it while the
+  card waits, and it comes with the bot's row, which may be older than the conversation's. A card in the user's own
+  group shows on the group only. Limit: a fresh subscription carries the newest 200 entries per chat, so an older
+  request of that kind isn't shown.
 
 ## Read-only
 The app shows the bot list and bot status only. Implement just what that needs (pairing, handshake,

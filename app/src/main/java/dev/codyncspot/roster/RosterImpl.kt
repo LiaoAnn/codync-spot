@@ -25,6 +25,7 @@ class RosterImpl(
     private val logMalformed: () -> Unit = { Logger.getLogger("Roster").warning("Skipped malformed bot event") },
 ) : Roster {
     private val bots = linkedMapOf<String, BotSummary>()
+    private val conversationCards = ConversationCards()
     private var head: Long? = null
     private var remaining: Long? = null
     private var ready = false
@@ -33,6 +34,7 @@ class RosterImpl(
 
     override fun reset() {
         bots.clear()
+        conversationCards.reset()
         head = null
         remaining = null
         ready = false
@@ -60,6 +62,7 @@ class RosterImpl(
         if (head == null) return RosterResult.Loading
         val type = event.text("type")
         if (type == "bot") applyBot(event)
+        if (type == "entry") conversationCards.onEntry(event)
         if (type == "bot" || type == "entry") rev = maxOf(rev, event.number("rev") ?: 0)
         remaining?.let { remaining = (it - 1).coerceAtLeast(0) }
         ready = ready || (remaining?.let { it == 0L } ?: (rev >= requireNotNull(head)))
@@ -69,15 +72,24 @@ class RosterImpl(
     private fun result(): RosterResult =
         if (ready) {
             rev = maxOf(rev, requireNotNull(head))
-            RosterResult.Ready(bots.values.sortedWith(SpotState.botOrder))
+            RosterResult.Ready(bots.values.map(::withConversationCards).sortedWith(SpotState.botOrder))
         } else {
             RosterResult.Loading
+        }
+
+    /** Its own state is kept in [bots], so it comes back once the card is answered. */
+    private fun withConversationCards(bot: BotSummary): BotSummary =
+        if (conversationCards.needsUser(bot.key.botId)) {
+            bot.copy(status = BotStatus.NEEDS_YOU, dot = BotDot.NEEDS_YOU)
+        } else {
+            bot
         }
 
     private fun applyBot(event: JsonObject) {
         try {
             val bot = event["bot"] as? JsonObject ?: error("Missing bot")
             val id = requireNotNull(bot.text("id")).also { require(it.isNotBlank()) }
+            conversationCards.onRow(id, bot)
             if (bot.flag("deleted") || bot.flag("hidden") || !bot.isBotOrGroup()) {
                 bots.remove(id)
                 return
@@ -118,19 +130,18 @@ class RosterImpl(
  * `conversation` object, which no other row has (codync-host 2.61.0 and later; the official apps leave it out of their
  * lists by the same field). A `kind` this app doesn't know is left out too.
  */
-private fun JsonObject.isBotOrGroup(): Boolean {
-    val conversation = this["conversation"]
-    return (conversation == null || conversation is JsonNull) && text("kind") in LISTED_KINDS
-}
+private fun JsonObject.isBotOrGroup(): Boolean = !isConversation() && text("kind") in LISTED_KINDS
+
+internal fun JsonObject.isConversation(): Boolean = this["conversation"].let { it != null && it !is JsonNull }
 
 /** Null: a host that sends no `kind` means a bot. */
 private val LISTED_KINDS = setOf(null, "agent", "group")
 
-private fun JsonObject.text(key: String): String? =
+internal fun JsonObject.text(key: String): String? =
     (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 private fun JsonObject.number(key: String): Long? = (this[key] as? JsonPrimitive)?.longOrNull
 
-private fun JsonObject.integer(key: String): Int = (this[key] as? JsonPrimitive)?.intOrNull ?: 0
+internal fun JsonObject.integer(key: String): Int = (this[key] as? JsonPrimitive)?.intOrNull ?: 0
 
-private fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
+internal fun JsonObject.flag(key: String): Boolean = (this[key] as? JsonPrimitive)?.booleanOrNull == true
